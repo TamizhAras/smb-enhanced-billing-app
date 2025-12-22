@@ -20,7 +20,12 @@ export async function runMigrations(closeConn = false) {
     '008_final_alignment.sql',  // Final alignment of all tables
     '009_invoice_complete_fields.sql',  // Add ALL missing invoice columns
     '010_branch_enhanced_fields.sql',  // Add enhanced branch fields for Phase 2
-    '011_fix_postgres_schema.sql'   // Fix missing columns and tables for Postgres
+    '011_fix_postgres_schema.sql',   // Fix missing columns and tables for Postgres
+    '012_add_user_fields.sql',      // Add missing name and email columns to users table
+    '013_fix_missing_columns.sql',   // Fix missing columns in invoices, customers, tax_rates, invoice_templates
+    '014_fix_more_missing_columns.sql', // Fix remaining missing columns in customers and invoice_templates
+    '015_fix_branch_and_tenant_columns.sql', // Fix branch columns to match repository and add email to tenants
+    '016_fix_tax_and_templates.sql' // Fix tax_rates and invoice_templates schema
   ];
   
   console.log('Running migrations...');

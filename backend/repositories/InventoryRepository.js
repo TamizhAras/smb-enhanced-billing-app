@@ -56,7 +56,7 @@ export class InventoryRepository {
         id, tenant_id, branch_id, name, sku, category, 
         quantity, min_stock_level, cost_price, selling_price,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       [id, tenant_id, branch_id, name, sku, category, quantity, min_stock_level, cost_price, selling_price]
     );
 
@@ -81,7 +81,7 @@ export class InventoryRepository {
       throw new Error('No valid fields to update');
     }
     
-    updateFields.push('updated_at = datetime(\'now\')');
+    updateFields.push('updated_at = CURRENT_TIMESTAMP');
     values.push(id, tenantId);
     
     await db.run(
@@ -105,7 +105,7 @@ export class InventoryRepository {
     await db.run(
       `UPDATE inventory 
        SET quantity = quantity + ?, 
-           updated_at = datetime('now')
+           updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND tenant_id = ?`,
       [quantityChange, id, tenantId]
     );

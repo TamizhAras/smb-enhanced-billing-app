@@ -13,15 +13,15 @@ router.get('/dashboard/:tenantId', authenticateToken, async (req, res) => {
     // Get branch-level stats
     const branchStats = await db.all(
       `SELECT 
-        b.id as branchId,
-        b.name as branchName,
-        b.type as branchType,
-        COALESCE(SUM(i.total_amount), 0) as totalRevenue,
-        COALESCE(SUM(CASE WHEN i.status = 'paid' THEN i.total_amount ELSE 0 END), 0) as paidRevenue,
-        COALESCE(SUM(CASE WHEN i.status = 'pending' THEN i.total_amount ELSE 0 END), 0) as pendingRevenue,
-        COALESCE(SUM(CASE WHEN i.status = 'overdue' THEN i.total_amount ELSE 0 END), 0) as overdueRevenue,
-        COUNT(DISTINCT i.id) as invoiceCount,
-        COUNT(DISTINCT i.customer_name) as customerCount
+        b.id as "branchId",
+        b.name as "branchName",
+        b.type as "branchType",
+        COALESCE(SUM(i.total_amount), 0) as "totalRevenue",
+        COALESCE(SUM(CASE WHEN i.status = 'paid' THEN i.total_amount ELSE 0 END), 0) as "paidRevenue",
+        COALESCE(SUM(CASE WHEN i.status = 'pending' THEN i.total_amount ELSE 0 END), 0) as "pendingRevenue",
+        COALESCE(SUM(CASE WHEN i.status = 'overdue' THEN i.total_amount ELSE 0 END), 0) as "overdueRevenue",
+        COUNT(DISTINCT i.id) as "invoiceCount",
+        COUNT(DISTINCT i.customer_name) as "customerCount"
        FROM branches b
        LEFT JOIN invoices i ON b.id = i.branch_id AND i.tenant_id = ?
        WHERE b.tenant_id = ?

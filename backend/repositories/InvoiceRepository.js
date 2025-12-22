@@ -427,10 +427,10 @@ export class InvoiceRepository {
     const db = await getDb();
     const payment = await db.get(`
         SELECT 
-          id, invoice_id as invoiceId, invoice_number as invoiceNumber,
-          customer_id as customerId, customer_name as customerName,
-          tenant_id as tenantId, branch_id as branchId, amount, method,
-          reference, notes, payment_date as paymentDate, created_at as createdAt
+          id, invoice_id as "invoiceId", invoice_number as "invoiceNumber",
+          customer_id as "customerId", customer_name as "customerName",
+          tenant_id as "tenantId", branch_id as "branchId", amount, method,
+          reference, notes, payment_date as "paymentDate", created_at as "createdAt"
         FROM payments WHERE id = ?
       `, [id]);
       return payment;
@@ -440,10 +440,10 @@ export class InvoiceRepository {
     const db = await getDb();
     const payments = await db.all(`
         SELECT 
-          id, invoice_id as invoiceId, invoice_number as invoiceNumber,
-          customer_id as customerId, customer_name as customerName,
-          tenant_id as tenantId, branch_id as branchId, amount, method,
-          reference, notes, payment_date as paymentDate, created_at as createdAt
+          id, invoice_id as "invoiceId", invoice_number as "invoiceNumber",
+          customer_id as "customerId", customer_name as "customerName",
+          tenant_id as "tenantId", branch_id as "branchId", amount, method,
+          reference, notes, payment_date as "paymentDate", created_at as "createdAt"
         FROM payments 
         WHERE invoice_id = ?
         ORDER BY payment_date DESC
@@ -455,10 +455,10 @@ export class InvoiceRepository {
     const db = await getDb();
     let query = `
         SELECT 
-          id, invoice_id as invoiceId, invoice_number as invoiceNumber,
-          customer_id as customerId, customer_name as customerName,
-          tenant_id as tenantId, branch_id as branchId, amount, method,
-          reference, notes, payment_date as paymentDate, created_at as createdAt
+          id, invoice_id as "invoiceId", invoice_number as "invoiceNumber",
+          customer_id as "customerId", customer_name as "customerName",
+          tenant_id as "tenantId", branch_id as "branchId", amount, method,
+          reference, notes, payment_date as "paymentDate", created_at as "createdAt"
         FROM payments
         WHERE tenant_id = ?
       `;

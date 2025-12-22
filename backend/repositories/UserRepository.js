@@ -10,13 +10,25 @@ export class UserRepository {
   }
 
   async getUserByUsername(username) {
-    // Support both email and name as username
+    // Support username, email, and name as login identifier
     const db = getDb();
-    const result = await db.query(
-      'SELECT * FROM users WHERE email = $1 OR name = $1 LIMIT 1',
-      [username]
-    );
-    return result.rows[0];
+    try {
+      const result = await db.query(
+        'SELECT * FROM users WHERE "username" = $1 OR "email" = $1 OR "name" = $1 LIMIT 1',
+        [username]
+      );
+      return result.rows[0];
+    } catch (error) {
+      console.error('Error in getUserByUsername:', error);
+      // Fallback query to check if columns exist
+      try {
+        console.log('Attempting fallback query...');
+        const result = await db.query('SELECT * FROM users WHERE username = $1 LIMIT 1', [username]);
+        return result.rows[0];
+      } catch (e) {
+        throw error;
+      }
+    }
   }
 
   async getUsersByTenant(tenantId) {

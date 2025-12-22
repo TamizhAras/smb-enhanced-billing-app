@@ -5,19 +5,20 @@ async function checkSchema() {
   
   console.log('\n=== INVOICES TABLE STRUCTURE ===');
   const invoicesSchema = await db.all(
-    `SELECT column_name FROM information_schema.columns 
+    `SELECT column_name, data_type FROM information_schema.columns 
      WHERE table_schema = 'public' AND table_name = 'invoices' 
      ORDER BY ordinal_position`
   );
-  console.log('Columns:', invoicesSchema.map(col => col.column_name).join(', '));
+  console.log('Columns:', invoicesSchema.map(col => `${col.column_name} (${col.data_type})`).join(', '));
   
-  console.log('\n=== ALL TABLES ===');
-  const tables = await db.all(
-    `SELECT table_name FROM information_schema.tables 
-     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-     ORDER BY table_name`
+  console.log('\n=== USERS TABLE STRUCTURE ===');
+  const usersSchema = await db.all(
+    `SELECT column_name, data_type FROM information_schema.columns 
+     WHERE table_schema = 'public' AND table_name = 'users' 
+     ORDER BY ordinal_position`
   );
-  console.log('Tables:', tables.map(t => t.table_name).join(', '));
+  console.log('Columns:', usersSchema.map(col => `${col.column_name} (${col.data_type})`).join(', '));
+
   
   console.log('\n=== CUSTOMERS TABLE STRUCTURE ===');
   const customersSchema = await db.all(

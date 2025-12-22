@@ -99,7 +99,7 @@ export const BranchCreateForm: React.FC<BranchCreateFormProps> = ({
 
       const branchType = watchType === 'custom' ? newTypeInput : data.type;
 
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/branches`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/branches`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

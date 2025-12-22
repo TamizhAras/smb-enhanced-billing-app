@@ -50,7 +50,7 @@ export const BranchManagementPage: React.FC = () => {
         setIsLoading(true);
         setError(null);
         
-        const response = await fetch(`${import.meta.env.VITE_API_URL}/api/branches/${tenantId}`, {
+        const response = await fetch(`${import.meta.env.VITE_API_URL}/branches/${tenantId}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'

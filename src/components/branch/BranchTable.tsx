@@ -102,7 +102,7 @@ export const BranchTable: React.FC<BranchTableProps> = React.memo(({
         throw new Error('Authentication required');
       }
 
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/branches/${branchId}`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/branches/${branchId}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -141,7 +141,7 @@ export const BranchTable: React.FC<BranchTableProps> = React.memo(({
         throw new Error('Authentication required');
       }
 
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/branches/${branchId}`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/branches/${branchId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -196,7 +196,7 @@ export const BranchTable: React.FC<BranchTableProps> = React.memo(({
       const token = getToken();
       if (!token) throw new Error('Authentication required');
 
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/branches/batch`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/branches/batch`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

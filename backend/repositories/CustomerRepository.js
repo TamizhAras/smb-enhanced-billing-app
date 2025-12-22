@@ -325,18 +325,21 @@ export class CustomerRepository {
   async updateSpentMetrics(customerId) {
     const db = await getDb();
       // Calculate total spent and orders from invoices
+      // Include pending/overdue/paid/partial. Exclude draft/cancelled.
     const stats = await db.get(`
         SELECT 
-          COUNT(*) as orderCount,
-          SUM(total_amount) as totalSpent,
-          AVG(total_amount) as avgOrderValue,
-          MAX(issue_date) as lastOrderDate
+          COUNT(*) as "orderCount",
+          SUM(total_amount) as "totalSpent",
+          AVG(total_amount) as "avgOrderValue",
+          MAX(issue_date) as "lastOrderDate"
         FROM invoices
         WHERE customer_id = ?
-        AND status IN ('paid', 'partial')
+        AND status NOT IN ('draft', 'cancelled')
       `, [customerId]);
 
-      if (stats && stats.orderCount > 0) {
+      // Always update, even if 0 (to reset metrics if invoices are deleted)
+      if (stats) {
+        console.log('Updating metrics for customer', customerId, 'Stats:', stats);
         await db.run(`
           UPDATE customers
           SET total_spent = ?,
@@ -349,10 +352,12 @@ export class CustomerRepository {
           stats.totalSpent || 0,
           stats.orderCount || 0,
           stats.avgOrderValue || 0,
-          stats.lastOrderDate,
+          stats.lastOrderDate || null,
           new Date().toISOString(),
           customerId
         ]);
+      } else {
+        console.log('No stats found for customer', customerId);
       }
 
       return await this.findById(customerId);

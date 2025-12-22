@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS payments (
   method TEXT,
   reference TEXT,
   notes TEXT,
-  payment_date DATETIME NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  payment_date TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
   FOREIGN KEY (tenant_id) REFERENCES tenants(id),
   FOREIGN KEY (branch_id) REFERENCES branches(id)
@@ -46,29 +46,5 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'invoices' AND column_name = 'items') THEN
         ALTER TABLE invoices ADD COLUMN items TEXT; -- JSON
-    END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'invoices' AND column_name = 'tags') THEN
-        ALTER TABLE invoices ADD COLUMN tags TEXT; -- JSON
-    END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'invoices' AND column_name = 'is_recurring') THEN
-        ALTER TABLE invoices ADD COLUMN is_recurring BOOLEAN DEFAULT FALSE;
-    END IF;
-    
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'invoices' AND column_name = 'recurring_frequency') THEN
-        ALTER TABLE invoices ADD COLUMN recurring_frequency TEXT;
-    END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'invoices' AND column_name = 'recurring_end_date') THEN
-        ALTER TABLE invoices ADD COLUMN recurring_end_date DATETIME;
-    END IF;
-END $$;
-
--- 4. Fix tax_rates is_active
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'tax_rates' AND column_name = 'is_active') THEN
-        ALTER TABLE tax_rates ADD COLUMN is_active BOOLEAN DEFAULT TRUE;
     END IF;
 END $$;

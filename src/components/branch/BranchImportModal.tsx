@@ -188,7 +188,7 @@ Service Center,service,active,"789 Service Ave",555-0102,service@example.com`;
           })
         : parsedData.data;
 
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/branches/import`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/branches/import`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
