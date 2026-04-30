@@ -1,11 +1,11 @@
 import { getDb } from '../models/db.js';
 
 export class UserRepository {
-  async createUser({ id, tenantId, branchId, name, email, passwordHash, role }) {
+  async createUser({ id, tenantId, branchId, username, name, email, passwordHash, role }) {
     const db = getDb();
     await db.query(
-      'INSERT INTO users (id, tenant_id, branch_id, name, email, password_hash, role) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-      [id, tenantId, branchId, name, email, passwordHash, role]
+      'INSERT INTO users (id, tenant_id, branch_id, username, name, email, password_hash, role) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+      [id, tenantId, branchId, username, name, email, passwordHash, role]
     );
   }
 

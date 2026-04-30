@@ -10,9 +10,28 @@ router.post('/', authenticateToken, (req, res, next) => {
   if (['owner', 'admin'].includes(req.user.role)) return next();
   return res.sendStatus(403);
 }, async (req, res) => {
-  const { tenantId, branchId, username, password, role } = req.body;
-  const user = await userService.createUser({ tenantId, branchId, username, password, role });
-  res.status(201).json(user);
+  const { tenantId, branchId, username, name, email, password, role } = req.body;
+  
+  // Validation
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Username and password are required' });
+  }
+
+  try {
+    const user = await userService.createUser({ 
+      tenantId, 
+      branchId, 
+      username, 
+      name: name || username, // Fallback to username if name not provided
+      email, 
+      password, 
+      role: role || 'staff' 
+    });
+    res.status(201).json(user);
+  } catch (error) {
+    console.error('Error creating user:', error);
+    res.status(500).json({ error: 'Failed to create user' });
+  }
 });
 
 // Only authenticated users can list users

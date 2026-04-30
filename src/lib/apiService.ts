@@ -182,15 +182,17 @@ export async function apiCreateUser(userData: {
   username: string;
   password: string;
   role: string;
-  branch_id?: string;
+  branchId?: string;
+  name?: string;
+  email?: string;
 }) {
   const { tenantId, branchId } = getContext();
   return apiFetch<any>('/users', {
     method: 'POST',
     body: JSON.stringify({
       ...userData,
-      tenant_id: tenantId,
-      branch_id: userData.branch_id || branchId,
+      tenantId: tenantId,
+      branchId: userData.branchId || branchId,
     }),
   });
 }
