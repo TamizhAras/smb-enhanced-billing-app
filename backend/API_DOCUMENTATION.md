@@ -39,6 +39,14 @@
 }
 ```
 
+### Branch stock transfers
+
+**POST** `/pos/branches/:branchId/transfers` dispatches catalog stock from the source branch. Supply `id` to make a retry idempotent. The source stock movement is recorded as `transfer_out` and the transfer remains in transit until receipt.
+
+**POST** `/pos/branches/:branchId/transfers/:transferId/receive` records the quantity received at the target branch. A short receipt enters `disputed` state and records a `transfer_in` movement for the quantity physically received.
+
+**POST** `/pos/branches/:branchId/transfers/:transferId/resolve` records an explicit `shortage_accepted` or `write_off` resolution for a disputed receipt.
+
 **Response:** `200 OK`
 ```json
 {
@@ -70,19 +78,24 @@
 **Response:** `200 OK`
 ```json
 {
-  "success": true,
-  "data": {
-    "user": {
-      "id": 1,
-      "email": "user@example.com",
-      "name": "John Doe",
-      "role": "owner",
-      "tenantId": 1
-    },
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-  }
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "expiresIn": "8h",
+  "user": { "id": "...", "username": "owner", "role": "owner", "tenantId": "...", "branchId": "..." }
 }
 ```
+
+### Refresh access token
+**POST** `/auth/refresh`
+
+Exchanges a valid refresh token for a new access token and rotated refresh token. Refresh tokens are signed separately and cannot be used in the `Authorization` header.
+
+**Request Body:**
+```json
+{ "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+```
+
+The response has the same `token`, `refreshToken`, `expiresIn`, and `user` shape as login. Missing, malformed, expired, tampered, or inactive-user refresh tokens are rejected.
 
 ---
 
@@ -874,6 +887,57 @@ Authorization: Bearer <token>
 
 ## Analytics & AI Insights
 
+### POS / Billing / Inventory Reconciliation
+**GET** `/analytics/pos-summary/:tenantId?branchId=<branch-id>`
+
+Returns the shared reporting feed used by the Owner Dashboard and Business Analytics screens. It combines invoice totals, POS sales and payment methods, POS returns/refunds, stock movements, and closed-shift reconciliation. Owners can omit `branchId` for an organization-wide view; branch-scoped roles are limited to their assigned branch.
+
+### Approve a POS return review
+**POST** `/pos/branches/:branchId/returns/:returnId/approve`
+
+Owner or branch manager approval for a receipt-backed return request. The endpoint validates the original receipt and remaining item quantity, requires `upiVerified: true` for UPI refunds, creates a negative credit invoice and payment in the approving branch, records sellable stock received by that branch, and rejects a second approval of the same review.
+
+```json
+{
+  "itemId": "catalog-item-id",
+  "quantityMilli": 1000,
+  "sellable": true,
+  "refundMethod": "cash",
+  "reason": "Approved return"
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "branches": [
+    {
+      "branchId": "...",
+      "branchName": "Anna Nagar Office",
+      "totalRevenue": 300300,
+      "posSaleCount": 3,
+      "posSalesRevenue": 300500,
+      "posPaymentTotal": 300500,
+      "posCashTotal": 200,
+      "posUpiTotal": 300300,
+      "posRefundTotal": 200,
+      "posNetRevenue": 300300,
+      "stockMovementCount": 4,
+      "stockReviewCount": 0,
+      "closedShiftCount": 2,
+      "shiftDifferenceCount": 0,
+      "reconciliation": {
+        "revenueDifference": 0,
+        "billingDifference": 0,
+        "stockReviewCount": 0,
+        "shiftDifferenceCount": 0
+      }
+    }
+  ],
+  "totals": { "...": "same aggregate fields as a branch" }
+}
+```
+
 ### Get Dashboard Analytics
 **GET** `/analytics/dashboard`
 
@@ -1101,9 +1165,7 @@ curl -X POST http://localhost:3001/api/invoices \
 
 ## Rate Limiting
 
-Currently no rate limiting implemented. Consider adding in production:
-- Max 100 requests per minute per user
-- Max 1000 requests per hour per tenant
+Login attempts are rate-limited in the API by client address and normalized username. After five failed attempts within the configured window, subsequent attempts return HTTP `429` with a `Retry-After` header and a generic error. Configure `AUTH_LOGIN_RATE_LIMIT` and `AUTH_LOGIN_RATE_WINDOW_MS` for the deployment. Broader per-user and per-tenant request quotas remain deployment-level controls.
 
 ---
 

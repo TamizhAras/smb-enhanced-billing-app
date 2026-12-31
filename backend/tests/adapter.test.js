@@ -6,6 +6,7 @@
  */
 
 import assert from 'assert';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import { QueryBuilder } from '../models/QueryBuilder.js';
 import { DatabaseAdapter } from '../models/DatabaseAdapter.js';
 import { PostgresAdapter } from '../models/adapters/PostgresAdapter.js';
@@ -433,23 +434,18 @@ describe('PostgresAdapter', () => {
  * Integration Tests
  * (Only run these if you have a test database configured)
  */
-describe('Integration Tests (requires DATABASE_URL)', function() {
-  this.timeout(10000);
+describe('Integration Tests (requires DATABASE_URL)', { skip: !process.env.DATABASE_URL, timeout: 10000 }, () => {
 
   let adapter;
 
-  before(async function() {
-    if (!process.env.DATABASE_URL) {
-      this.skip();
-    }
-
+  before(async () => {
     adapter = PostgresAdapter.create({
       connectionString: process.env.DATABASE_URL + '_test',
       max: 5
     });
   });
 
-  after(async function() {
+  after(async () => {
     if (adapter) {
       await adapter.close();
     }
@@ -469,7 +465,7 @@ describe('Integration Tests (requires DATABASE_URL)', function() {
 /**
  * Test Runner
  */
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (false && import.meta.url === `file://${process.argv[1]}`) {
   console.log('🧪 Running Adapter Tests\n');
 
   const tests = [

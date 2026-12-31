@@ -11,6 +11,11 @@ export default defineConfig({
         target: 'http://localhost:4000',
         changeOrigin: true,
       }
+    },
+    // Playwright writes reports and traces into the project tree; do not let
+    // Vite treat those generated artifacts as application source updates.
+    watch: {
+      ignored: ['**/playwright-report/**', '**/test-results/**']
     }
   },
   plugins: [

@@ -47,6 +47,7 @@ export const BranchCreateForm: React.FC<BranchCreateFormProps> = ({
 
   const watchName = watch('name', '');
   const watchType = watch('type', '');
+  const typeRegistration = register('type', { required: 'Branch type is required' });
 
   // Get unique branch types from existing branches
   const existingTypes = Array.from(
@@ -231,8 +232,11 @@ export const BranchCreateForm: React.FC<BranchCreateFormProps> = ({
         </label>
         <select
           id="branch-type"
-          {...register('type', { required: 'Branch type is required' })}
-          onChange={handleTypeChange}
+          {...typeRegistration}
+          onChange={(event) => {
+            void typeRegistration.onChange(event);
+            handleTypeChange(event);
+          }}
           className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
             errors.type ? 'border-red-300' : 'border-gray-300'
           }`}

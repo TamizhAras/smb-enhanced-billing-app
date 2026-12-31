@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { databaseService } from '../lib/database';
 import { useAuthStore } from './useAuthStore';
-// import { apiGetTasks, apiGetStaff } from '../lib/apiService'; // For future backend integration
+import { apiCreateWorkspaceStaff, apiCreateWorkspaceTask, apiDeleteWorkspaceStaff, apiDeleteWorkspaceTask, apiGetWorkspaceStaff, apiGetWorkspaceTasks, apiUpdateWorkspaceStaff, apiUpdateWorkspaceTask } from '../lib/apiService';
 import type { Task, Staff } from '../lib/database';
 
 // Helper to get current branch context
@@ -77,6 +77,11 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
     set({ isLoading: true });
     try {
       const { branchId, isAllBranches } = getBranchContext();
+      try {
+        const remote = await apiGetWorkspaceTasks(isAllBranches ? 'all' : branchId);
+        set({ tasks: remote.map((task: any) => ({ ...task, dueDate: new Date(task.dueDate), completedDate: task.completedDate ? new Date(task.completedDate) : undefined, createdAt: new Date(task.createdAt), updatedAt: new Date(task.updatedAt) })) });
+        return;
+      } catch { /* retain offline IndexedDB fallback */ }
       const db = databaseService.getDatabase();
       let tasks = await db.tasks.orderBy('createdAt').reverse().toArray();
       
@@ -96,6 +101,11 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
   loadStaff: async () => {
     try {
       const { branchId, isAllBranches } = getBranchContext();
+      try {
+        const remote = await apiGetWorkspaceStaff(isAllBranches ? 'all' : branchId);
+        set({ staff: remote.map((member: any) => ({ ...member, createdAt: new Date(member.createdAt), updatedAt: new Date(member.updatedAt), lastLogin: member.lastLogin ? new Date(member.lastLogin) : undefined })) });
+        return;
+      } catch { /* retain offline IndexedDB fallback */ }
       const db = databaseService.getDatabase();
       let staff = await db.staff.where('isActive').equals(1).toArray();
       
@@ -138,7 +148,13 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
         createdBy: currentUser?.id || 1
       };
 
-      const id = await db.tasks.add(task);
+      let id: number;
+      try {
+        const remote = await apiCreateWorkspaceTask(task);
+        id = Number(remote.id);
+      } catch {
+        id = await db.tasks.add(task);
+      }
       
       // Reload tasks
       await get().loadTasks();
@@ -153,10 +169,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
   updateTask: async (id, updates) => {
     try {
       const db = databaseService.getDatabase();
-      await db.tasks.update(id, {
-        ...updates,
-        updatedAt: new Date()
-      });
+      try { await apiUpdateWorkspaceTask(id, updates); } catch { await db.tasks.update(id, { ...updates, updatedAt: new Date() }); }
       
       // Reload tasks
       await get().loadTasks();
@@ -169,7 +182,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
   deleteTask: async (id) => {
     try {
       const db = databaseService.getDatabase();
-      await db.tasks.delete(id);
+      try { await apiDeleteWorkspaceTask(id); } catch { await db.tasks.delete(id); }
       
       // Reload tasks
       await get().loadTasks();
@@ -182,11 +195,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
   completeTask: async (id) => {
     try {
       const db = databaseService.getDatabase();
-      await db.tasks.update(id, { 
-        status: 'completed', 
-        completedDate: new Date(),
-        updatedAt: new Date()
-      });
+      try { await apiUpdateWorkspaceTask(id, { status: 'completed', completedDate: new Date() }); } catch { await db.tasks.update(id, { status: 'completed', completedDate: new Date(), updatedAt: new Date() }); }
       
       // Reload tasks
       await get().loadTasks();
@@ -267,15 +276,15 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
 
   createStaff: async (staffData) => {
     try {
-      const db = databaseService.getDatabase();
-      
       const staff: Omit<Staff, 'id'> = {
         ...staffData,
         createdAt: new Date(),
         updatedAt: new Date()
       };
 
-      const id = await db.staff.add(staff);
+      let id: number;
+      try { const remote = await apiCreateWorkspaceStaff(staff); id = Number(remote.id); }
+      catch { id = await databaseService.getDatabase().staff.add(staff); }
       
       // Reload staff
       await get().loadStaff();
@@ -289,11 +298,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
 
   updateStaff: async (id, updates) => {
     try {
-      const db = databaseService.getDatabase();
-      await db.staff.update(id, {
-        ...updates,
-        updatedAt: new Date()
-      });
+      try { await apiUpdateWorkspaceStaff(id, updates); } catch { await databaseService.getDatabase().staff.update(id, { ...updates, updatedAt: new Date() }); }
       
       // Reload staff
       await get().loadStaff();
@@ -305,8 +310,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
 
   deleteStaff: async (id) => {
     try {
-      const db = databaseService.getDatabase();
-      await db.staff.update(id, { isActive: false });
+      try { await apiUpdateWorkspaceStaff(id, { isActive: false }); } catch { await databaseService.getDatabase().staff.update(id, { isActive: false }); }
       
       // Reload staff
       await get().loadStaff();

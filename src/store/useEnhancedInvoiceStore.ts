@@ -10,6 +10,7 @@ import type {
   Customer 
 } from '../lib/database';
 import jsPDF from 'jspdf';
+import { apiSendMessage } from '../lib/apiService';
 
 // Helper function to get auth headers
 function getAuthHeaders(): HeadersInit {
@@ -168,7 +169,9 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
   loadInvoices: async () => {
     set({ isLoading: true });
     try {
-      const invoices = await apiFetch<Invoice[]>('/invoices');
+      const { branchId, isAllBranches } = getBranchContext();
+      const query = isAllBranches ? '?branchId=all' : branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+      const invoices = await apiFetch<Invoice[]>(`/invoices${query}`);
       
       // Calculate outstanding amounts
       const invoicesWithBalance = invoices.map(invoice => ({
@@ -185,7 +188,9 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
 
   loadPayments: async () => {
     try {
-      const payments = await apiFetch<Payment[]>('/invoices/payments/all');
+      const { branchId, isAllBranches } = getBranchContext();
+      const query = isAllBranches ? '?branchId=all' : branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+      const payments = await apiFetch<Payment[]>(`/invoices/payments/all${query}`);
       set({ payments });
     } catch (error) {
       console.error('Failed to load payments:', error);
@@ -194,9 +199,8 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
 
   loadCompanySettings: async () => {
     try {
-      // TODO: Implement company settings API endpoint
-      console.warn('Company settings API not yet implemented');
-      set({ companySettings: null });
+      const companySettings = await apiFetch<CompanySettings>('/company/settings');
+      set({ companySettings });
     } catch (error) {
       console.error('Failed to load company settings:', error);
     }
@@ -223,9 +227,15 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
   // Invoice Management
   addInvoice: async (invoiceData) => {
     try {
+      const { branchId, isAllBranches } = getBranchContext();
+      const fallbackBranchId = useAuthStore.getState().user?.branchId || '';
+      const selectedBranchId = isAllBranches ? fallbackBranchId : branchId;
       const result = await apiFetch<Invoice>('/invoices', {
         method: 'POST',
-        body: JSON.stringify(invoiceData)
+        body: JSON.stringify({
+          ...invoiceData,
+          ...(selectedBranchId ? { branchId: selectedBranchId } : {})
+        })
       });
       await get().loadInvoices();
       return result.id as any;
@@ -455,8 +465,8 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
       pdf.setFontSize(12);
       pdf.text('INVOICE', 20, 50);
       pdf.text(`Invoice #: ${invoice.invoiceNumber}`, 20, 60);
-      pdf.text(`Date: ${invoice.issueDate.toLocaleDateString()}`, 20, 70);
-      pdf.text(`Due Date: ${invoice.dueDate.toLocaleDateString()}`, 20, 80);
+      pdf.text(`Date: ${new Date(invoice.issueDate).toLocaleDateString()}`, 20, 70);
+      pdf.text(`Due Date: ${new Date(invoice.dueDate).toLocaleDateString()}`, 20, 80);
       
       // Customer Info
       pdf.text('Bill To:', 20, 100);
@@ -511,7 +521,10 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
       const link = document.createElement('a');
       link.href = url;
       link.download = `invoice-${invoice.invoiceNumber}.pdf`;
+      link.style.display = 'none';
+      document.body.appendChild(link);
       link.click();
+      link.remove();
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Failed to download PDF:', error);
@@ -522,13 +535,11 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
   // Settings Management
   updateCompanySettings: async (settings) => {
     try {
-      // TODO: API endpoint for company settings not yet implemented
-      console.warn('Company settings API not yet implemented');
-      // await apiFetch('/company/settings', {
-      //   method: 'PUT',
-      //   body: JSON.stringify(settings)
-      // });
-      // await get().loadCompanySettings();
+      await apiFetch<CompanySettings>('/company/settings', {
+        method: 'PUT',
+        body: JSON.stringify(settings)
+      });
+      await get().loadCompanySettings();
     } catch (error) {
       console.error('Failed to update company settings:', error);
       throw error;
@@ -537,13 +548,11 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
 
   updateCommunicationSettings: async (communicationSettings) => {
     try {
-      // TODO: API endpoint for communication settings not yet implemented
-      console.warn('Communication settings API not yet implemented');
-      // await apiFetch('/company/settings/communication', {
-      //   method: 'PUT',
-      //   body: JSON.stringify(communicationSettings)
-      // });
-      // await get().loadCompanySettings();
+      await apiFetch<CompanySettings>('/company/settings/communication', {
+        method: 'PUT',
+        body: JSON.stringify({ communicationSettings })
+      });
+      await get().loadCompanySettings();
     } catch (error) {
       console.error('Failed to update communication settings:', error);
       throw error;
@@ -813,11 +822,10 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
       const pdfBlob = await get().generateInvoicePDF(invoiceId);
       
       // This would integrate with an email service like EmailJS, SendGrid, or Nodemailer
-      // For demo purposes, we'll simulate the email sending
-      console.log(`📧 Sending invoice ${invoice.invoiceNumber} to ${email}`);
-      
-      // Simulate email sending delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await apiSendMessage({
+        channel: 'email', recipient: email, subject: `Invoice ${invoice.invoiceNumber}`,
+        body: `Invoice ${invoice.invoiceNumber}\nCustomer: ${invoice.customerName}\nAmount: ${get().formatCurrency(invoice.totalAmount)}\nDue: ${invoice.dueDate.toLocaleDateString()}`
+      });
       
       // Mark as sent
       await get().updateInvoice(invoiceId, { 
@@ -959,11 +967,13 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
       //   body: JSON.stringify(whatsappPayload)
       // });
 
-      console.log('📱 Would send automatic WhatsApp message:', whatsappPayload);
-      alert('🚧 Automatic WhatsApp sending requires WhatsApp Business API setup. Currently using manual send method.');
-      
-      // Fallback to manual method
-      return await get().sendInvoiceWhatsApp(invoiceId, phone);
+      await apiSendMessage({
+        channel: 'whatsapp', recipient: whatsappPhone,
+        body: `Invoice ${invoice.invoiceNumber}\nCustomer: ${invoice.customerName}\nAmount: ${get().formatCurrency(invoice.totalAmount)}\nDue: ${invoice.dueDate.toLocaleDateString()}`
+      });
+      await get().updateInvoice(invoiceId, { sentAt: new Date(), remindersSent: (invoice.remindersSent || 0) + 1 });
+      alert('WhatsApp message sent through the configured Business API.');
+      return true;
     } catch (error) {
       console.error('Failed to send automatic WhatsApp:', error);
       return false;
@@ -980,11 +990,7 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
       const message = `Invoice ${invoice.invoiceNumber} - Amount: ${get().formatCurrency(invoice.totalAmount)}, Due: ${invoice.dueDate.toLocaleDateString()}. ${get().companySettings?.companyName || 'Your Company'}`;
       
       // This would integrate with SMS services like Twilio, AWS SNS, etc.
-      console.log(`📱 SMS would be sent to ${phone}: ${message}`);
-      
-      // For demo, we'll create a tel: link that opens SMS app
-      const smsUrl = `sms:${phone}?body=${encodeURIComponent(message)}`;
-      window.open(smsUrl, '_self');
+      await apiSendMessage({ channel: 'sms', recipient: phone, body: message });
       
       await get().updateInvoice(invoiceId, { sentAt: new Date() });
       return true;
@@ -1024,7 +1030,8 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
       
       if (dateRange) {
         filteredInvoices = invoices.filter(inv => 
-          inv.issueDate >= dateRange.start && inv.issueDate <= dateRange.end
+          new Date(inv.issueDate).getTime() >= dateRange.start.getTime() &&
+          new Date(inv.issueDate).getTime() <= dateRange.end.getTime()
         );
       }
       
@@ -1034,8 +1041,8 @@ export const useEnhancedInvoiceStore = create<InvoiceStore>((set, get) => ({
           ...filteredInvoices.map(inv => [
             inv.invoiceNumber,
             inv.customerName,
-            inv.issueDate.toLocaleDateString(),
-            inv.dueDate.toLocaleDateString(),
+            new Date(inv.issueDate).toLocaleDateString(),
+            new Date(inv.dueDate).toLocaleDateString(),
             inv.totalAmount,
             inv.status
           ].join(','))

@@ -49,6 +49,13 @@ const navigationItems = [
     description: 'Manage stock & inventory'
   },
   {
+    name: 'POS Operations',
+    href: '/pos-admin',
+    icon: Settings,
+    description: 'Branch stock, registers & shifts',
+    managerOnly: true
+  },
+  {
     name: 'Staff',
     href: '/staff',
     icon: UserCheck,
@@ -75,6 +82,13 @@ const navigationItems = [
 ];
 
 const ownerOnlyItems = [
+  {
+    name: 'Catalog',
+    href: '/catalog',
+    icon: Package,
+    description: 'Shared products & branch prices',
+    ownerOnly: true
+  },
   {
     name: 'Branch Management',
     href: '/branches',
@@ -123,7 +137,7 @@ export const Sidebar: React.FC = () => {
       {/* Navigation */}
       <nav className="p-4 flex-1 overflow-y-auto">
         <div className="space-y-2">
-          {navigationItems.map((item) => {
+          {navigationItems.filter((item) => !item.managerOnly || user?.role === 'owner' || user?.role === 'manager').map((item) => {
             const Icon = item.icon;
             return (
               <NavLink

@@ -60,11 +60,15 @@ app.use('/api', controllers);
 
 const PORT = process.env.PORT || 4000;
 
-// Run migrations before starting server
+// Run migrations before starting server. A failed migration must keep the
+// service from listening so health/readiness cannot report an incompatible
+// schema as operational.
 try {
-  await runMigrations(false);
+  await runMigrations(false, { strict: true });
 } catch (error) {
-  console.error('Migration failed:', error);
+  console.error('Migration failed; backend will not start:', error);
+  process.exitCode = 1;
+  process.exit(1);
 }
 
 app.listen(PORT, () => {

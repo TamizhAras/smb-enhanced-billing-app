@@ -1,8 +1,7 @@
 import { getDb } from '../models/db.js';
 
 export class BranchRepository {
-  async createBranch({ id, tenantId, name, type, address, email, phone }) {
-    const db = getDb();
+  async createBranch({ id, tenantId, name, type, address, email, phone }, db = getDb()) {
     await db.query(
       'INSERT INTO branches (id, tenant_id, name, type, address, email, phone) VALUES ($1, $2, $3, $4, $5, $6, $7)',
       [id, tenantId, name, type, address, email, phone]
@@ -12,7 +11,9 @@ export class BranchRepository {
   async getBranchesByTenant(tenantId) {
     const db = getDb();
     const result = await db.query(
-      'SELECT * FROM branches WHERE tenant_id = $1 ORDER BY created_at DESC',
+      `SELECT branches.*, tenants.business_type AS "businessType"
+       FROM branches JOIN tenants ON tenants.id = branches.tenant_id
+       WHERE branches.tenant_id = $1 ORDER BY branches.created_at DESC`,
       [tenantId]
     );
     return result.rows;
@@ -21,7 +22,9 @@ export class BranchRepository {
   async getBranchById(id) {
     const db = getDb();
     const result = await db.query(
-      'SELECT * FROM branches WHERE id = $1',
+      `SELECT branches.*, tenants.business_type AS "businessType"
+       FROM branches JOIN tenants ON tenants.id = branches.tenant_id
+       WHERE branches.id = $1`,
       [id]
     );
     return result.rows[0];
@@ -75,8 +78,7 @@ export class BranchRepository {
     return result.rows[0];
   }
 
-  async checkDuplicateName(tenantId, name, excludeId = null) {
-    const db = getDb();
+  async checkDuplicateName(tenantId, name, excludeId = null, db = getDb()) {
     let query = 'SELECT id FROM branches WHERE tenant_id = $1 AND LOWER(name) = LOWER($2)';
     const params = [tenantId, name];
     

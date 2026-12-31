@@ -11,6 +11,11 @@ node_modules
 dist
 dist-ssr
 *.local
+playwright-report
+test-results
+test-results-history
+pos-windows/dist
+audit*.json
 
 # Environment files
 .env

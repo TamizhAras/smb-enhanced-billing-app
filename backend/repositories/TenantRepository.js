@@ -1,11 +1,10 @@
 import { getDb } from '../models/db.js';
 
 export class TenantRepository {
-  async createTenant({ id, name, email }) {
-    const db = getDb();
+  async createTenant({ id, name, email, businessType }, db = getDb()) {
     await db.query(
-      'INSERT INTO tenants (id, name, email) VALUES ($1, $2, $3)',
-      [id, name, email]
+      'INSERT INTO tenants (id, name, email, business_type) VALUES ($1, $2, $3, $4)',
+      [id, name, email, businessType]
     );
   }
 

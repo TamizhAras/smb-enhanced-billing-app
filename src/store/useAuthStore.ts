@@ -43,6 +43,7 @@ interface AuthState {
   // State
   user: User | null;
   token: string | null;
+  refreshToken: string | null;
   branches: Branch[];
   selectedBranchId: string | null;
   isAuthenticated: boolean;
@@ -51,6 +52,7 @@ interface AuthState {
 
   // Actions
   login: (username: string, password: string) => Promise<boolean>;
+  refreshSession: () => Promise<boolean>;
   logout: () => void;
   loadFromStorage: () => void;
   setSelectedBranch: (branchId: string) => void;
@@ -72,6 +74,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // Initial state
   user: null,
   token: null,
+  refreshToken: null,
   branches: [],
   selectedBranchId: null,
   isAuthenticated: false,
@@ -91,7 +94,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       
       if (!res.ok) {
         const error = await res.json().catch(() => ({ message: 'Login failed' }));
-        throw new Error(error.message || 'Login failed');
+        throw new Error(error.error || error.message || 'Login failed');
       }
       
       const result = await res.json();
@@ -125,7 +128,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         selectedBranchId: user.branchId,
         // Store encoded token for session persistence (base64 encoded)
         // This is stored in sessionStorage (not localStorage) for better security
-        _t: btoa(result.token)
+        _t: btoa(result.token),
+        _rt: result.refreshToken ? btoa(result.refreshToken) : undefined
       };
       sessionStorage.setItem(SESSION_KEY, encodeSession(sessionData));
       
@@ -135,6 +139,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         user,
         token: result.token,  // Token stays in memory only
+        refreshToken: result.refreshToken || null,
         selectedBranchId: user.branchId,
         isAuthenticated: true,
         isLoading: false,
@@ -151,6 +156,53 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         error: err.message || 'Login failed',
         isAuthenticated: false
       });
+      return false;
+    }
+  },
+
+  // Exchange the persisted refresh token for a fresh access token without
+  // requiring the user to sign in again after an access-token expiry.
+  refreshSession: async (): Promise<boolean> => {
+    const { refreshToken } = get();
+    if (!refreshToken) return false;
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken })
+      });
+      if (!res.ok) throw new Error('Session refresh failed');
+      const result = await res.json();
+      const resultUser = result.user || {};
+      const user: User = {
+        id: resultUser.id,
+        username: resultUser.username || resultUser.name || resultUser.email || get().user?.username || '',
+        name: resultUser.name ?? null,
+        email: resultUser.email ?? null,
+        tenantId: resultUser.tenantId,
+        branchId: resultUser.branchId,
+        role: resultUser.role
+      };
+      const nextRefreshToken = result.refreshToken || refreshToken;
+      const encodedSession = sessionStorage.getItem(SESSION_KEY);
+      if (encodedSession) {
+        const sessionData = decodeSession(encodedSession) as any;
+        if (sessionData) {
+          sessionData.userId = user.id;
+          sessionData.username = user.username;
+          sessionData.name = user.name;
+          sessionData.email = user.email;
+          sessionData.tenantId = user.tenantId;
+          sessionData.branchId = user.branchId;
+          sessionData.role = user.role;
+          sessionData._t = btoa(result.token);
+          sessionData._rt = btoa(nextRefreshToken);
+          sessionStorage.setItem(SESSION_KEY, encodeSession(sessionData));
+        }
+      }
+      set({ user, token: result.token, refreshToken: nextRefreshToken, isAuthenticated: true, error: null });
+      return true;
+    } catch {
       return false;
     }
   },
@@ -173,6 +225,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       user: null,
       token: null,
+      refreshToken: null,
       branches: [],
       selectedBranchId: null,
       isAuthenticated: false,
@@ -226,11 +279,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // This is a trade-off: less secure than memory-only, but provides refresh persistence
     // The token is still NOT in localStorage (which is more commonly inspected)
     const tokenFromSession = sessionData._t ? atob(sessionData._t) : null;
+    const refreshTokenFromSession = sessionData._rt ? atob(sessionData._rt) : null;
 
     if (tokenFromSession) {
       set({
         user,
         token: tokenFromSession,
+        refreshToken: refreshTokenFromSession,
         selectedBranchId: sessionData.selectedBranchId || sessionData.branchId,
         isAuthenticated: true
       });

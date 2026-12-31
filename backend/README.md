@@ -23,7 +23,10 @@ Create a `.env` file in the `backend` directory (or export the variables in your
 | --- | --- |
 | `DATABASE_URL` | **Required.** PostgreSQL connection string used by the pooled adapter. |
 | `OPENAI_API_KEY` | Optional. Enables GPT-based enhancement of AI insights. |
-| `OPENAI_MODEL` | Optional override for the model id. |
+| `OPENAI_MODEL` | Optional override for the model id (defaults to `gpt-6-luna`). |
+| `JWT_REFRESH_SECRET` | Optional separate signing key for refresh tokens; defaults to `JWT_SECRET:refresh` in development. |
+| `JWT_EXPIRES_IN` | Optional access-token lifetime (defaults to `8h`). |
+| `JWT_REFRESH_EXPIRES_IN` | Optional refresh-token lifetime (defaults to `30d`). |
 | `API_BASE_URL` | Optional override for the smoke test target (defaults to `http://localhost:4000/api`). |
 | `SMOKE_USERNAME` | Username/email used for smoke-test authentication. |
 | `SMOKE_PASSWORD` | Password used for smoke-test authentication. |

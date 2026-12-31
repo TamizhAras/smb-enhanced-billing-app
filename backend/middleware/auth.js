@@ -7,6 +7,10 @@ export function authenticateToken(req, res, next) {
 
   jwt.verify(token, process.env.JWT_SECRET || 'devsecret', (err, user) => {
     if (err) return res.sendStatus(403);
+    // Refresh credentials are deliberately a different token class. This
+    // guard also protects deployments that configure the same secret for both
+    // token types by mistake.
+    if (user?.type && user.type !== 'access') return res.sendStatus(403);
     req.user = user;
     next();
   });

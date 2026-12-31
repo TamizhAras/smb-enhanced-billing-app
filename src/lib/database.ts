@@ -84,6 +84,20 @@ export interface Payment {
   createdAt: Date;
 }
 
+export interface TransferQueueEntry {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  operation: 'dispatch' | 'receive' | 'resolve';
+  endpoint: string;
+  body: Record<string, unknown>;
+  status: 'pending' | 'failed';
+  attempts: number;
+  lastError?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // Company settings for professional invoicing
 export interface CompanySettings {
   id?: number;
@@ -391,6 +405,7 @@ export class SMBDatabase extends Dexie {
   stockMovements!: Table<StockMovement>;
   staff!: Table<Staff>;
   aiInsights!: Table<AIInsight>;
+  transferQueue!: Table<TransferQueueEntry, string>;
   
   // Enhanced billing tables
   companySettings!: Table<CompanySettings>;
@@ -460,6 +475,11 @@ export class SMBDatabase extends Dexie {
       stockMovements: '++id, itemId, type, quantity, createdAt, createdBy',
       staff: '++id, name, email, tenantId, branchId, role, isActive, createdAt',
       aiInsights: '++id, type, tenantId, branchId, confidence, actionable, createdAt, expiresAt'
+    });
+
+    // Version 5 - durable offline transfer queue
+    this.version(5).stores({
+      transferQueue: 'id, tenantId, branchId, operation, status, createdAt, updatedAt'
     });
 
     // Hooks for automatic timestamps and calculations

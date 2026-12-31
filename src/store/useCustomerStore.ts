@@ -77,7 +77,9 @@ export const useCustomerStore = create<CustomerStore>((set, get) => ({
   loadCustomers: async () => {
     set({ isLoading: true, error: null });
     try {
-      const customers = await apiFetch<Customer[]>('/customers');
+      const { branchId, isAllBranches } = getBranchContext();
+      const query = isAllBranches ? '?branchId=all' : branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+      const customers = await apiFetch<Customer[]>(`/customers${query}`);
       set({ customers, isLoading: false });
     } catch (error) {
       console.error('Failed to load customers:', error);
@@ -88,9 +90,15 @@ export const useCustomerStore = create<CustomerStore>((set, get) => ({
   addCustomer: async (customerData) => {
     set({ isLoading: true, error: null });
     try {
+      const { branchId, isAllBranches } = getBranchContext();
+      const fallbackBranchId = useAuthStore.getState().user?.branchId || '';
+      const selectedBranchId = isAllBranches ? fallbackBranchId : branchId;
       const result = await apiFetch('/customers', {
         method: 'POST',
-        body: JSON.stringify(customerData)
+        body: JSON.stringify({
+          ...customerData,
+          ...(selectedBranchId ? { branchId: selectedBranchId } : {})
+        })
       });
       console.log('Customer added successfully:', result);
       // Reload the customer list to include the new customer
@@ -131,8 +139,10 @@ export const useCustomerStore = create<CustomerStore>((set, get) => ({
 
   addCustomerVisit: async (customerId, purpose, notes) => {
     try {
-      // TODO: Implement customer visit API endpoint
-      console.warn('Customer visit API not yet implemented');
+      await apiFetch(`/customers/${encodeURIComponent(String(customerId))}/visits`, {
+        method: 'POST',
+        body: JSON.stringify({ purpose, notes })
+      });
     } catch (error) {
       console.error('Failed to add customer visit:', error);
     }
@@ -140,9 +150,7 @@ export const useCustomerStore = create<CustomerStore>((set, get) => ({
 
   getCustomerVisits: async (customerId) => {
     try {
-      // TODO: Implement customer visit API endpoint
-      console.warn('Customer visit API not yet implemented');
-      return [];
+      return await apiFetch<CustomerVisit[]>(`/customers/${encodeURIComponent(String(customerId))}/visits`);
     } catch (error) {
       console.error('Failed to get customer visits:', error);
       return [];
@@ -176,7 +184,9 @@ export const useCustomerStore = create<CustomerStore>((set, get) => ({
 
   getCustomerAnalytics: async () => {
     try {
-      const stats = await apiFetch<any>('/customers/stats/summary');
+      const { branchId, isAllBranches } = getBranchContext();
+      const query = isAllBranches ? '?branchId=all' : branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+      const stats = await apiFetch<any>(`/customers/stats/summary${query}`);
       return {
         totalCustomers: stats.totalCount || 0,
         activeCustomers: stats.activeCount || 0,

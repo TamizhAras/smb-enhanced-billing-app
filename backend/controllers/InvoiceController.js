@@ -3,10 +3,41 @@ import { InvoiceRepository } from '../repositories/InvoiceRepository.js';
 import { CustomerRepository } from '../repositories/CustomerRepository.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { v4 as uuidv4 } from 'uuid';
+import { getDb } from '../models/db.js';
 
 const router = express.Router();
+const SUPPORTED_PAYMENT_METHODS = new Set(['cash', 'card', 'bank_transfer', 'upi', 'cheque', 'online']);
+const SUPPORTED_INVOICE_STATUSES = new Set(['draft', 'pending', 'partial', 'paid', 'overdue', 'cancelled']);
+
+function validatePaymentMethod(value) {
+  return typeof value === 'string' && SUPPORTED_PAYMENT_METHODS.has(value);
+}
 const invoiceRepository = new InvoiceRepository();
 const customerRepository = new CustomerRepository();
+
+function requestedInvoiceBranch(req, res) {
+  const requested = typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null;
+  if (req.user.role !== 'owner') {
+    if (requested && requested !== req.user.branchId && requested !== 'all') {
+      res.status(403).json({ success: false, error: 'Access denied' });
+      return undefined;
+    }
+    return req.user.branchId;
+  }
+  return requested === 'all' ? null : requested;
+}
+
+function enforceInvoiceBranchAccess(req, res, invoice) {
+  if (invoice.tenantId !== req.user.tenantId) {
+    res.status(403).json({ success: false, error: 'Access denied' });
+    return false;
+  }
+  if (req.user.role !== 'owner' && invoice.branchId !== req.user.branchId) {
+    res.status(403).json({ success: false, error: 'Access denied' });
+    return false;
+  }
+  return true;
+}
 
 // ============================================================================
 // INVOICE ENDPOINTS
@@ -15,7 +46,9 @@ const customerRepository = new CustomerRepository();
 // Get all invoices with filtering
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
+    const { tenantId } = req.user;
+    const branchId = requestedInvoiceBranch(req, res);
+    if (res.headersSent) return;
     const { status, customerId, startDate, endDate, limit } = req.query;
 
     const filters = {};
@@ -37,11 +70,30 @@ router.get('/', authenticateToken, async (req, res) => {
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { tenantId, branchId, role } = req.user;
+    const targetBranchId = role === 'owner' ? req.body.branchId || branchId : branchId;
+    const branch = await getDb().query('SELECT id FROM branches WHERE id = $1 AND tenant_id = $2', [targetBranchId, tenantId]);
+    if (!branch.rowCount) return res.status(400).json({ success: false, error: 'Branch is not part of this organization' });
+    if (typeof req.body.invoiceNumber !== 'string' || !req.body.invoiceNumber.trim()) {
+      return res.status(400).json({ success: false, error: 'Invoice number is required' });
+    }
+    const duplicate = await invoiceRepository.findByInvoiceNumber(req.body.invoiceNumber.trim(), tenantId);
+    if (duplicate && duplicate.branchId === targetBranchId) {
+      return res.status(409).json({ success: false, error: 'Invoice number already exists in this branch' });
+    }
+    if (req.body.items !== undefined) {
+      if (!Array.isArray(req.body.items) || req.body.items.some((item) =>
+        !item || !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 ||
+        !Number.isFinite(Number(item.rate)) || Number(item.rate) < 0
+      )) {
+        return res.status(400).json({ success: false, error: 'Invoice items must have positive quantities and non-negative rates' });
+      }
+    }
     const invoiceData = {
       ...req.body,
       id: uuidv4(),
       tenantId,
-      branchId: role === 'owner' ? req.body.branchId || branchId : branchId
+      branchId: targetBranchId,
+      invoiceNumber: req.body.invoiceNumber.trim()
     };
 
     const invoice = await invoiceRepository.createInvoice(invoiceData);
@@ -59,6 +111,9 @@ router.post('/', authenticateToken, async (req, res) => {
     res.status(201).json({ success: true, data: invoice });
   } catch (error) {
     console.error('Error creating invoice:', error);
+    if (error.code === '23505') {
+      return res.status(409).json({ success: false, error: 'Invoice number already exists in this branch' });
+    }
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -73,10 +128,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Invoice not found' });
     }
 
-    // Check tenant access
-    if (invoice.tenantId !== req.user.tenantId) {
-      return res.status(403).json({ success: false, error: 'Access denied' });
-    }
+    if (!enforceInvoiceBranchAccess(req, res, invoice)) return;
 
     res.json({ success: true, data: invoice });
   } catch (error) {
@@ -95,10 +147,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Invoice not found' });
     }
 
-    // Check tenant access
-    if (existing.tenantId !== req.user.tenantId) {
-      return res.status(403).json({ success: false, error: 'Access denied' });
-    }
+    if (!enforceInvoiceBranchAccess(req, res, existing)) return;
 
     const updated = await invoiceRepository.update(id, req.body);
     
@@ -129,10 +178,9 @@ router.delete('/:id', authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Invoice not found' });
     }
 
-    // Check tenant access
-    if (existing.tenantId !== req.user.tenantId) {
+    if (!enforceInvoiceBranchAccess(req, res, existing)) {
       console.warn(`Access denied for delete invoice ${id}. Invoice tenant: ${existing.tenantId}, User tenant: ${req.user.tenantId}`);
-      return res.status(403).json({ success: false, error: 'Access denied' });
+      return;
     }
 
     const customerId = existing.customerId;
@@ -164,16 +212,16 @@ router.patch('/:id/status', authenticateToken, async (req, res) => {
     if (!status) {
       return res.status(400).json({ success: false, error: 'Status is required' });
     }
+    if (!SUPPORTED_INVOICE_STATUSES.has(status)) {
+      return res.status(400).json({ success: false, error: 'Invoice status is not supported' });
+    }
 
     const existing = await invoiceRepository.findById(id);
     if (!existing) {
       return res.status(404).json({ success: false, error: 'Invoice not found' });
     }
 
-    // Check tenant access
-    if (existing.tenantId !== req.user.tenantId) {
-      return res.status(403).json({ success: false, error: 'Access denied' });
-    }
+    if (!enforceInvoiceBranchAccess(req, res, existing)) return;
 
     const updated = await invoiceRepository.updateStatus(id, status);
     res.json({ success: true, data: updated });
@@ -186,7 +234,9 @@ router.patch('/:id/status', authenticateToken, async (req, res) => {
 // Get overdue invoices
 router.get('/alerts/overdue', authenticateToken, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
+    const { tenantId } = req.user;
+    const branchId = requestedInvoiceBranch(req, res);
+    if (res.headersSent) return;
     const invoices = await invoiceRepository.getOverdueInvoices(tenantId, branchId);
     res.json({ success: true, data: invoices });
   } catch (error) {
@@ -199,7 +249,9 @@ router.get('/alerts/overdue', authenticateToken, async (req, res) => {
 router.get('/alerts/recurring', authenticateToken, async (req, res) => {
   try {
     const { tenantId } = req.user;
-    const invoices = await invoiceRepository.getRecurringInvoices(tenantId);
+    const branchId = requestedInvoiceBranch(req, res);
+    if (res.headersSent) return;
+    const invoices = await invoiceRepository.getRecurringInvoices(tenantId, branchId);
     res.json({ success: true, data: invoices });
   } catch (error) {
     console.error('Error fetching recurring invoices:', error);
@@ -210,7 +262,9 @@ router.get('/alerts/recurring', authenticateToken, async (req, res) => {
 // Get invoice statistics
 router.get('/stats/summary', authenticateToken, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
+    const { tenantId } = req.user;
+    const branchId = requestedInvoiceBranch(req, res);
+    if (res.headersSent) return;
     const { startDate, endDate } = req.query;
 
     const filters = {};
@@ -233,7 +287,7 @@ router.get('/stats/summary', authenticateToken, async (req, res) => {
 router.post('/:id/payments', authenticateToken, async (req, res) => {
   try {
     const { id: invoiceId } = req.params;
-    const { tenantId, branchId } = req.user;
+    const { tenantId } = req.user;
 
     // Verify invoice exists
     const invoice = await invoiceRepository.findById(invoiceId);
@@ -241,9 +295,17 @@ router.post('/:id/payments', authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Invoice not found' });
     }
 
-    // Check tenant access
-    if (invoice.tenantId !== tenantId) {
-      return res.status(403).json({ success: false, error: 'Access denied' });
+    if (!enforceInvoiceBranchAccess(req, res, invoice)) return;
+
+    const amount = Number(req.body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, error: 'Payment amount must be greater than zero' });
+    }
+    if (!validatePaymentMethod(req.body.method)) {
+      return res.status(400).json({ success: false, error: 'Payment method is not supported' });
+    }
+    if (amount > Number(invoice.outstandingAmount) + 1e-9) {
+      return res.status(400).json({ success: false, error: 'Payment cannot exceed the outstanding balance' });
     }
 
     const paymentData = {
@@ -254,7 +316,7 @@ router.post('/:id/payments', authenticateToken, async (req, res) => {
       customerId: invoice.customerId,
       customerName: invoice.customerName,
       tenantId,
-      branchId
+      branchId: invoice.branchId
     };
 
     const payment = await invoiceRepository.createPayment(paymentData);
@@ -276,9 +338,7 @@ router.get('/:id/payments', authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Invoice not found' });
     }
 
-    if (invoice.tenantId !== req.user.tenantId) {
-      return res.status(403).json({ success: false, error: 'Access denied' });
-    }
+    if (!enforceInvoiceBranchAccess(req, res, invoice)) return;
 
     const payments = await invoiceRepository.getPaymentsByInvoice(invoiceId);
     res.json({ success: true, data: payments });
@@ -291,7 +351,9 @@ router.get('/:id/payments', authenticateToken, async (req, res) => {
 // Get all payments
 router.get('/payments/all', authenticateToken, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
+    const { tenantId } = req.user;
+    const branchId = requestedInvoiceBranch(req, res);
+    if (res.headersSent) return;
     const { startDate, endDate, method, limit } = req.query;
 
     const filters = {};
@@ -318,12 +380,21 @@ router.put('/payments/:paymentId', authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Payment not found' });
     }
 
-    // Check tenant access
-    if (payment.tenantId !== req.user.tenantId) {
-      return res.status(403).json({ success: false, error: 'Access denied' });
+    const invoice = await invoiceRepository.findById(payment.invoiceId);
+    if (!invoice || !enforceInvoiceBranchAccess(req, res, invoice)) return;
+    const amount = req.body.amount === undefined ? Number(payment.amount) : Number(req.body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, error: 'Payment amount must be greater than zero' });
+    }
+    if (req.body.method !== undefined && !validatePaymentMethod(req.body.method)) {
+      return res.status(400).json({ success: false, error: 'Payment method is not supported' });
+    }
+    const available = Number(invoice?.outstandingAmount || 0) + Number(payment.amount || 0);
+    if (amount > available + 1e-9) {
+      return res.status(400).json({ success: false, error: 'Payment cannot exceed the outstanding balance' });
     }
 
-    const updated = await invoiceRepository.updatePayment(paymentId, req.body);
+    const updated = await invoiceRepository.updatePayment(paymentId, { ...req.body, amount });
     res.json({ success: true, data: updated });
   } catch (error) {
     console.error('Error updating payment:', error);
@@ -341,10 +412,8 @@ router.delete('/payments/:paymentId', authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, error: 'Payment not found' });
     }
 
-    // Check tenant access
-    if (payment.tenantId !== req.user.tenantId) {
-      return res.status(403).json({ success: false, error: 'Access denied' });
-    }
+    const invoice = await invoiceRepository.findById(payment.invoiceId);
+    if (!invoice || !enforceInvoiceBranchAccess(req, res, invoice)) return;
 
     await invoiceRepository.deletePayment(paymentId);
     res.json({ success: true, message: 'Payment deleted successfully' });
@@ -419,6 +488,18 @@ router.put('/meta/tax-rates/:id', authenticateToken, async (req, res) => {
   }
 });
 
+router.delete('/meta/tax-rates/:id', authenticateToken, async (req, res) => {
+  try {
+    const taxRate = await invoiceRepository.findTaxRateById(req.params.id);
+    if (!taxRate) return res.status(404).json({ success: false, error: 'Tax rate not found' });
+    if (taxRate.tenantId !== req.user.tenantId) return res.status(403).json({ success: false, error: 'Access denied' });
+    await invoiceRepository.deleteTaxRate(req.params.id, req.user.tenantId);
+    res.json({ success: true, message: 'Tax rate deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // ============================================================================
 // TEMPLATE ENDPOINTS
 // ============================================================================
@@ -473,6 +554,18 @@ router.put('/meta/templates/:id', authenticateToken, async (req, res) => {
     res.json({ success: true, data: updated });
   } catch (error) {
     console.error('Error updating template:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.delete('/meta/templates/:id', authenticateToken, async (req, res) => {
+  try {
+    const template = await invoiceRepository.findTemplateById(req.params.id);
+    if (!template) return res.status(404).json({ success: false, error: 'Template not found' });
+    if (template.tenantId !== req.user.tenantId) return res.status(403).json({ success: false, error: 'Access denied' });
+    await invoiceRepository.deleteTemplate(req.params.id, req.user.tenantId);
+    res.json({ success: true, message: 'Invoice template deleted successfully' });
+  } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
 });

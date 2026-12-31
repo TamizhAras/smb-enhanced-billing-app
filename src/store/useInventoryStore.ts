@@ -16,8 +16,18 @@ const getBranchContext = () => {
   return {
     branchId: selectedBranchId || user?.branchId || '',
     tenantId: user?.tenantId || '',
-    isAllBranches: selectedBranchId === 'all'
   };
+};
+
+const inventoryBranchQuery = (branchId: string) =>
+  branchId ? '?' + new URLSearchParams({ branch: branchId }).toString() : '';
+
+let latestItemRequest = 0;
+let latestCategoryRequest = 0;
+
+const sameBranchContext = (context: ReturnType<typeof getBranchContext>) => {
+  const current = getBranchContext();
+  return context.tenantId === current.tenantId && context.branchId === current.branchId;
 };
 
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -83,29 +93,29 @@ export const useInventoryStore = create<InventoryStore>((set, get) => ({
   error: null,
 
   loadItems: async () => {
+    const context = getBranchContext();
+    const request = ++latestItemRequest;
     set({ isLoading: true, error: null });
     try {
-      const { isAllBranches } = getBranchContext();
-      const queryParam = isAllBranches ? '?branch=all' : '';
-      const items = await apiFetch<InventoryItem[]>(`/inventory${queryParam}`);
-      set({ items, isLoading: false });
+      const items = await apiFetch<InventoryItem[]>('/inventory' + inventoryBranchQuery(context.branchId));
+      if (request === latestItemRequest && sameBranchContext(context)) set({ items, isLoading: false });
     } catch (error) {
       console.error('Failed to load inventory items:', error);
-      set({ error: (error as Error).message, isLoading: false });
+      if (request === latestItemRequest && sameBranchContext(context)) {
+        set({ items: [], error: (error as Error).message, isLoading: false });
+      }
     }
   },
 
   loadCategories: async () => {
+    const context = getBranchContext();
+    const request = ++latestCategoryRequest;
     try {
-      const { isAllBranches } = getBranchContext();
-      const queryParam = isAllBranches ? '?branch=all' : '';
-      const categories = await apiFetch<string[]>(`/inventory/meta/categories${queryParam}`);
-      set({ categories });
+      const categories = await apiFetch<string[]>('/inventory/meta/categories' + inventoryBranchQuery(context.branchId));
+      if (request === latestCategoryRequest && sameBranchContext(context)) set({ categories });
     } catch (error) {
       console.error('Failed to load categories:', error);
-      const items = get().items;
-      const categories = [...new Set(items.map(item => item.category))].sort();
-      set({ categories });
+      if (request === latestCategoryRequest && sameBranchContext(context)) set({ categories: [] });
     }
   },
 
@@ -226,9 +236,8 @@ export const useInventoryStore = create<InventoryStore>((set, get) => ({
 
   getInventoryStats: async () => {
     try {
-      const { isAllBranches } = getBranchContext();
-      const queryParam = isAllBranches ? '?branch=all' : '';
-      const stats = await apiFetch<InventoryStats>(`/inventory/stats/summary${queryParam}`);
+      const { branchId } = getBranchContext();
+      const stats = await apiFetch<InventoryStats>('/inventory/stats/summary' + inventoryBranchQuery(branchId));
       return stats;
     } catch (error) {
       console.error('Failed to get inventory stats:', error);

@@ -16,6 +16,8 @@ import OwnerDashboardPage from './pages/OwnerDashboardPage';
 import { BranchManagementPage } from './pages/BranchManagementPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import { CatalogPage } from './pages/CatalogPage';
+import { PosAdminPage } from './pages/PosAdminPage';
 import { useAuthStore } from './store/useAuthStore';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -66,6 +68,8 @@ function App() {
                       <Route path="/customers" element={<CustomersPage />} />
                       <Route path="/tasks" element={<TasksPage />} />
                       <Route path="/inventory" element={<InventoryPage />} />
+                      <Route path="/catalog" element={<CatalogPage />} />
+                      <Route path="/pos-admin" element={<PosAdminPage />} />
                       <Route path="/staff" element={<StaffPage />} />
                       <Route path="/feedback" element={<FeedbackPage />} />
                       <Route path="/analytics" element={<AnalyticsPage />} />

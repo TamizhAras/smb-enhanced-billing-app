@@ -28,17 +28,26 @@ function getContext() {
 }
 
 // Generic fetch wrapper with auto-auth
-async function apiFetch<T>(
+export async function apiFetch<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const request = () => fetch(`${API_BASE}${endpoint}`, {
     ...options,
     headers: {
       ...getAuthHeaders(),
       ...options.headers,
     },
   });
+  let response = await request();
+
+  // A short-lived access token may expire while the app remains open. Use the
+  // refresh token once, then replay the original request with the new token.
+  // The refresh endpoint itself uses a direct fetch and is never retried here.
+  if ((response.status === 401 || response.status === 403) && endpoint !== '/auth/refresh') {
+    const refreshed = await useAuthStore.getState().refreshSession();
+    if (refreshed) response = await request();
+  }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: 'Request failed' }));
@@ -68,15 +77,18 @@ export async function apiLogin(username: string, password: string) {
 
 export interface TenantRegistrationRequest {
   organizationName: string;
+  businessType: BusinessType;
   adminUsername: string;
   adminPassword: string;
   adminEmail?: string;
 }
 
+export type BusinessType = 'textile' | 'grocery' | 'services' | 'general';
+
 export interface TenantRegistrationResponse {
   message: string;
-  tenant: { id: string; name: string };
-  branch: { id: string; name: string };
+  tenant: { id: string; name: string; businessType: BusinessType };
+  branch: { id: string; name: string; businessType: BusinessType };
   user: { id: string; username: string; role: string };
 }
 
@@ -97,6 +109,46 @@ export async function apiRegisterTenant(data: TenantRegistrationRequest): Promis
 
 export async function apiGetTenants() {
   return apiFetch<any[]>('/tenants');
+}
+
+// ============ CATALOG ============
+
+export type CatalogKind = 'counted' | 'variant' | 'measured' | 'service';
+
+interface CatalogItemInput {
+  label: string;
+  unit: string;
+  barcode: string;
+  defaultPriceMinor: number;
+}
+
+export interface CatalogItem extends Omit<CatalogItemInput, 'barcode'> {
+  productId: string;
+  itemId: string;
+  name: string;
+  kind: CatalogKind;
+  barcode: string | null;
+  branchPriceMinor: number | null;
+}
+
+export function apiGetCatalog(branchId: string) {
+  const query = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+  return apiFetch<CatalogItem[]>(`/catalog${query}`);
+}
+
+export function apiCreateCatalogProduct(product: { name: string; kind: CatalogKind; items: CatalogItemInput[] }) {
+  return apiFetch<{ id: string }>('/catalog/products', {
+    method: 'POST',
+    body: JSON.stringify(product),
+  });
+}
+
+export function apiSetCatalogPrice(itemId: string, priceMinor: number | null, branchId: string) {
+  const branch = branchId ? `/branches/${encodeURIComponent(branchId)}` : '';
+  return apiFetch<{ priceMinor: number | null }>(`/catalog/items/${encodeURIComponent(itemId)}${branch}/price`, {
+    method: 'PUT',
+    body: JSON.stringify({ priceMinor }),
+  });
 }
 
 // ============ BRANCHES ============
@@ -140,6 +192,20 @@ export async function apiGetAnalyticsRevenueByBranch(tenantId?: string) {
   return apiFetch<any>(`/analytics/revenue-by-branch/${id}`);
 }
 
+/**
+ * Shared reporting feed: billing, POS payments/returns, inventory movements,
+ * and shift reconciliation, scoped to the selected branch when provided.
+ */
+export async function apiGetPosSummary(tenantId?: string, branchId?: string) {
+  const { tenantId: contextTenantId, branchId: contextBranchId } = getContext();
+  const id = tenantId || contextTenantId;
+  const selectedBranch = branchId || contextBranchId;
+  const query = selectedBranch && selectedBranch !== 'all'
+    ? `?branchId=${encodeURIComponent(selectedBranch)}`
+    : '';
+  return apiFetch<any>(`/analytics/pos-summary/${id}${query}`);
+}
+
 export async function apiGetAnalyticsTotalInvoices(tenantId?: string) {
   const { tenantId: contextTenantId } = getContext();
   const id = tenantId || contextTenantId;
@@ -176,6 +242,30 @@ export async function apiGetUsers(tenantId?: string) {
   const { tenantId: contextTenantId } = getContext();
   const id = tenantId || contextTenantId;
   return apiFetch<any[]>(`/users/${id}`);
+}
+
+// ============ WORKSPACE (durable Tasks, Staff directory, Feedback) ============
+export function apiGetWorkspaceTasks(branchId?: string) {
+  const query = branchId && branchId !== 'all' ? `?branchId=${encodeURIComponent(branchId)}` : '';
+  return apiFetch<any[]>(`/workspace/tasks${query}`);
+}
+export function apiCreateWorkspaceTask(task: any) { return apiFetch<any>('/workspace/tasks', { method: 'POST', body: JSON.stringify(task) }); }
+export function apiUpdateWorkspaceTask(id: number, updates: any) { return apiFetch<any>(`/workspace/tasks/${id}`, { method: 'PUT', body: JSON.stringify(updates) }); }
+export function apiDeleteWorkspaceTask(id: number) { return apiFetch<any>(`/workspace/tasks/${id}`, { method: 'DELETE' }); }
+export function apiGetWorkspaceStaff(branchId?: string) { const query = branchId && branchId !== 'all' ? `?branchId=${encodeURIComponent(branchId)}` : ''; return apiFetch<any[]>(`/workspace/staff${query}`); }
+export function apiCreateWorkspaceStaff(staff: any) { return apiFetch<any>('/workspace/staff', { method: 'POST', body: JSON.stringify(staff) }); }
+export function apiUpdateWorkspaceStaff(id: number, updates: any) { return apiFetch<any>(`/workspace/staff/${id}`, { method: 'PUT', body: JSON.stringify(updates) }); }
+export function apiDeleteWorkspaceStaff(id: number) { return apiFetch<any>(`/workspace/staff/${id}`, { method: 'DELETE' }); }
+export function apiGetWorkspaceFeedback(branchId?: string) { const query = branchId && branchId !== 'all' ? `?branchId=${encodeURIComponent(branchId)}` : ''; return apiFetch<any[]>(`/workspace/feedback${query}`); }
+export function apiCreateWorkspaceFeedback(feedback: any) { return apiFetch<any>('/workspace/feedback', { method: 'POST', body: JSON.stringify(feedback) }); }
+export function apiUpdateWorkspaceFeedback(id: number, updates: any) { return apiFetch<any>(`/workspace/feedback/${id}`, { method: 'PUT', body: JSON.stringify(updates) }); }
+export function apiDeleteWorkspaceFeedback(id: number) { return apiFetch<any>(`/workspace/feedback/${id}`, { method: 'DELETE' }); }
+export function apiSendMessage(message: { channel: 'email' | 'whatsapp' | 'sms'; recipient: string; subject?: string; body: string; branchId?: string }) {
+  return apiFetch<any>('/messages/send', { method: 'POST', body: JSON.stringify(message) });
+}
+export function apiGetMessageDeliveries(branchId?: string) {
+  const query = branchId && branchId !== 'all' ? `?branchId=${encodeURIComponent(branchId)}` : '';
+  return apiFetch<any[]>(`/messages${query}`);
 }
 
 export async function apiCreateUser(userData: {

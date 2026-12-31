@@ -6,15 +6,15 @@ export class BranchService {
     this.branchRepo = new BranchRepository();
   }
 
-  async createBranch(tenantId, name, type = '', address = '', email = '', phone = '') {
+  async createBranch(tenantId, name, type = '', address = '', email = '', phone = '', db) {
     // Check for duplicate name
-    const isDuplicate = await this.branchRepo.checkDuplicateName(tenantId, name);
+    const isDuplicate = await this.branchRepo.checkDuplicateName(tenantId, name, null, db);
     if (isDuplicate) {
       throw new Error('A branch with this name already exists');
     }
 
     const id = uuidv4();
-    await this.branchRepo.createBranch({ id, tenantId, name, type, address, email, phone });
+    await this.branchRepo.createBranch({ id, tenantId, name, type, address, email, phone }, db);
     return { id, tenantId, name, type, address, email, phone, created_at: new Date() };
   }
 

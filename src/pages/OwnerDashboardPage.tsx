@@ -29,6 +29,16 @@ interface BranchStats {
   invoiceCount: number;
   customerCount: number;
   avgInvoiceValue: number;
+  posSaleCount: number;
+  posSalesRevenue: number;
+  posPaymentTotal: number;
+  posRefundTotal: number;
+  posNetRevenue: number;
+  stockMovementCount: number;
+  stockReviewCount: number;
+  closedShiftCount: number;
+  shiftDifferenceCount: number;
+  reconciliation: { revenueDifference: number; billingDifference: number; stockReviewCount: number; shiftDifferenceCount: number };
 }
 
 interface DashboardData {
@@ -40,6 +50,16 @@ interface DashboardData {
     overdueRevenue: number;
     totalInvoices: number;
     totalCustomers: number;
+    posSaleCount: number;
+    posSalesRevenue: number;
+    posPaymentTotal: number;
+    posRefundTotal: number;
+    posNetRevenue: number;
+    stockMovementCount: number;
+    stockReviewCount: number;
+    closedShiftCount: number;
+    shiftDifferenceCount: number;
+    reconciliation: { revenueDifference: number; billingDifference: number; stockReviewCount: number; shiftDifferenceCount: number };
   };
 }
 
@@ -65,8 +85,9 @@ export const OwnerDashboardPage: React.FC = () => {
         throw new Error('Not authenticated');
       }
 
-      // Fetch dashboard data from backend
-      const response = await fetch(`/api/analytics/dashboard/${tenantId}`, {
+      const branchQuery = selectedBranchId && selectedBranchId !== 'all' ? `?branchId=${encodeURIComponent(selectedBranchId)}` : '';
+      // Use the shared POS-aware feed so dashboard figures reconcile with POS, billing, and stock.
+      const response = await fetch(`/api/analytics/pos-summary/${tenantId}${branchQuery}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -78,7 +99,14 @@ export const OwnerDashboardPage: React.FC = () => {
       }
 
       const data = await response.json();
-      setDashboardData(data);
+      setDashboardData({
+        branches: data.branches,
+        totals: {
+          ...data.totals,
+          totalInvoices: data.totals.invoiceCount,
+          totalCustomers: data.totals.customerCount
+        }
+      });
     } catch (err: any) {
       console.error('Dashboard error:', err);
       setError(err.message || 'Failed to load dashboard');
@@ -107,6 +135,9 @@ export const OwnerDashboardPage: React.FC = () => {
       invoiceCount: 50 + Math.floor(Math.random() * 150),
       customerCount: 20 + Math.floor(Math.random() * 80),
       avgInvoiceValue: 500 + Math.random() * 1000
+      ,posSaleCount: 0, posSalesRevenue: 0, posPaymentTotal: 0, posRefundTotal: 0, posNetRevenue: 0,
+      stockMovementCount: 0, stockReviewCount: 0, closedShiftCount: 0, shiftDifferenceCount: 0,
+      reconciliation: { revenueDifference: 0, billingDifference: 0, stockReviewCount: 0, shiftDifferenceCount: 0 }
     }));
 
     const totals = branchStats.reduce((acc, branch) => ({
@@ -116,6 +147,16 @@ export const OwnerDashboardPage: React.FC = () => {
       overdueRevenue: acc.overdueRevenue + branch.overdueRevenue,
       totalInvoices: acc.totalInvoices + branch.invoiceCount,
       totalCustomers: acc.totalCustomers + branch.customerCount
+      ,posSaleCount: acc.posSaleCount + branch.posSaleCount,
+      posSalesRevenue: acc.posSalesRevenue + branch.posSalesRevenue,
+      posPaymentTotal: acc.posPaymentTotal + branch.posPaymentTotal,
+      posRefundTotal: acc.posRefundTotal + branch.posRefundTotal,
+      posNetRevenue: acc.posNetRevenue + branch.posNetRevenue,
+      stockMovementCount: acc.stockMovementCount + branch.stockMovementCount,
+      stockReviewCount: acc.stockReviewCount + branch.stockReviewCount,
+      closedShiftCount: acc.closedShiftCount + branch.closedShiftCount,
+      shiftDifferenceCount: acc.shiftDifferenceCount + branch.shiftDifferenceCount,
+      reconciliation: { revenueDifference: 0, billingDifference: 0, stockReviewCount: 0, shiftDifferenceCount: 0 }
     }), {
       totalRevenue: 0,
       paidRevenue: 0,
@@ -123,6 +164,9 @@ export const OwnerDashboardPage: React.FC = () => {
       overdueRevenue: 0,
       totalInvoices: 0,
       totalCustomers: 0
+      ,posSaleCount: 0, posSalesRevenue: 0, posPaymentTotal: 0, posRefundTotal: 0, posNetRevenue: 0,
+      stockMovementCount: 0, stockReviewCount: 0, closedShiftCount: 0, shiftDifferenceCount: 0,
+      reconciliation: { revenueDifference: 0, billingDifference: 0, stockReviewCount: 0, shiftDifferenceCount: 0 }
     });
 
     return { branches: branchStats, totals };
@@ -164,14 +208,34 @@ export const OwnerDashboardPage: React.FC = () => {
               pendingRevenue: branch.pendingRevenue,
               overdueRevenue: branch.overdueRevenue,
               totalInvoices: branch.invoiceCount,
-              totalCustomers: branch.customerCount
+              totalCustomers: branch.customerCount,
+              posSaleCount: branch.posSaleCount,
+              posSalesRevenue: branch.posSalesRevenue,
+              posPaymentTotal: branch.posPaymentTotal,
+              posRefundTotal: branch.posRefundTotal,
+              posNetRevenue: branch.posNetRevenue,
+              stockMovementCount: branch.stockMovementCount,
+              stockReviewCount: branch.stockReviewCount,
+              closedShiftCount: branch.closedShiftCount,
+              shiftDifferenceCount: branch.shiftDifferenceCount,
+              reconciliation: branch.reconciliation
             }), {
               totalRevenue: 0,
               paidRevenue: 0,
               pendingRevenue: 0,
               overdueRevenue: 0,
               totalInvoices: 0,
-              totalCustomers: 0
+              totalCustomers: 0,
+              posSaleCount: 0,
+              posSalesRevenue: 0,
+              posPaymentTotal: 0,
+              posRefundTotal: 0,
+              posNetRevenue: 0,
+              stockMovementCount: 0,
+              stockReviewCount: 0,
+              closedShiftCount: 0,
+              shiftDifferenceCount: 0,
+              reconciliation: { revenueDifference: 0, billingDifference: 0, stockReviewCount: 0, shiftDifferenceCount: 0 }
             })
         }
   ) : null;
@@ -296,6 +360,24 @@ export const OwnerDashboardPage: React.FC = () => {
               </div>
             </Card>
           </div>
+
+          {/* POS reconciliation */}
+          <Card className="p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-sm text-gray-500 font-medium">POS reconciliation</p>
+                <p className="text-xs text-gray-500 mt-1">Sales, payments, refunds, stock, and shifts for the selected branch scope</p>
+              </div>
+              <BarChart3 className="h-5 w-5 text-blue-600" />
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+              <div><p className="text-gray-500">POS sales</p><p className="font-semibold">{formatNumber(displayData.totals.posSaleCount)} · {formatCurrency(displayData.totals.posSalesRevenue)}</p></div>
+              <div><p className="text-gray-500">Payments</p><p className="font-semibold">{formatCurrency(displayData.totals.posPaymentTotal)}</p></div>
+              <div><p className="text-gray-500">Refunds</p><p className="font-semibold">{formatCurrency(displayData.totals.posRefundTotal)}</p></div>
+              <div><p className="text-gray-500">Billing variance</p><p className="font-semibold">{formatCurrency(displayData.totals.reconciliation?.billingDifference || 0)}</p></div>
+              <div><p className="text-gray-500">Stock reviews / shift differences</p><p className="font-semibold">{displayData.totals.stockReviewCount} / {displayData.totals.shiftDifferenceCount}</p></div>
+            </div>
+          </Card>
 
           {/* Revenue Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

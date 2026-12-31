@@ -291,14 +291,14 @@ export class CustomerRepository {
     const db = await getDb();
     let query = `
         SELECT 
-          COUNT(*) as totalCount,
-          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as activeCount,
-          SUM(CASE WHEN status = 'inactive' THEN 1 ELSE 0 END) as inactiveCount,
-          SUM(CASE WHEN status = 'prospect' THEN 1 ELSE 0 END) as prospectCount,
-          SUM(total_spent) as totalRevenue,
-          AVG(total_spent) as averageSpending,
-          SUM(total_orders) as totalOrders,
-          AVG(total_orders) as averageOrders
+          COUNT(*) AS "totalCount",
+          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS "activeCount",
+          SUM(CASE WHEN status = 'inactive' THEN 1 ELSE 0 END) AS "inactiveCount",
+          SUM(CASE WHEN status = 'prospect' THEN 1 ELSE 0 END) AS "prospectCount",
+          SUM(total_spent) AS "totalRevenue",
+          AVG(total_spent) AS "averageSpending",
+          SUM(total_orders) AS "totalOrders",
+          AVG(total_orders) AS "averageOrders"
         FROM customers
         WHERE tenant_id = ?
       `;

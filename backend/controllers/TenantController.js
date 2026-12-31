@@ -2,12 +2,14 @@ import express from 'express';
 import { TenantService } from '../services/TenantService.js';
 import { UserService } from '../services/UserService.js';
 import { BranchService } from '../services/BranchService.js';
-import { authenticateToken, requireRole, requireTenantAccess } from '../middleware/auth.js';
+import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { getDb } from '../models/db.js';
 
 const router = express.Router();
 const tenantService = new TenantService();
 const userService = new UserService();
 const branchService = new BranchService();
+const businessTypes = new Set(['textile', 'grocery', 'services', 'general']);
 
 /**
  * PUBLIC: Register a new tenant/organization
@@ -16,7 +18,7 @@ const branchService = new BranchService();
  */
 router.post('/register', async (req, res) => {
   try {
-    const { organizationName, adminUsername, adminPassword, adminEmail } = req.body;
+    const { organizationName, adminUsername, adminPassword, adminEmail, businessType = 'general' } = req.body;
     
     // Validate input
     if (!organizationName || !adminUsername || !adminPassword) {
@@ -30,6 +32,10 @@ router.post('/register', async (req, res) => {
         error: 'Password must be at least 6 characters' 
       });
     }
+
+    if (!businessTypes.has(businessType)) {
+      return res.status(400).json({ error: 'Select a supported business type' });
+    }
     
     // Check if username already exists
     const existingUser = await userService.getUserByUsername(adminUsername);
@@ -39,31 +45,43 @@ router.post('/register', async (req, res) => {
       });
     }
     
-    // Create tenant
-    const tenant = await tenantService.createTenant(organizationName, adminEmail || `${adminUsername}@example.com`);
-    
-    // Create default branch
-    const branch = await branchService.createBranch(tenant.id, 'Main Branch');
-    
-    // Create admin user for this tenant
-    const adminUser = await userService.createUser({
-      tenantId: tenant.id,
-      branchId: branch.id,
-      name: adminUsername,
-      email: adminEmail || `${adminUsername}@example.com`,
-      password: adminPassword,
-      role: 'owner'
+    const email = adminEmail || `${adminUsername}@example.com`;
+    const { tenant, branch, adminUser } = await getDb().transaction(async (db) => {
+      const tenant = await tenantService.createTenant(organizationName, email, businessType, db);
+      const branch = await branchService.createBranch(tenant.id, 'Main Branch', '', '', '', '', db);
+      const adminUser = await userService.createUser({
+        tenantId: tenant.id,
+        branchId: branch.id,
+        username: adminUsername,
+        name: adminUsername,
+        email,
+        password: adminPassword,
+        role: 'owner'
+      }, db);
+      // Test-only failure injection proves the registration transaction rolls
+      // back every record. It is disabled by default and never available in
+      // production, even if a caller sends the header.
+      if (process.env.NODE_ENV !== 'production' &&
+          process.env.E2E_REGISTRATION_FAILURE_HOOK === '1' &&
+          req.get('x-e2e-registration-failure') === 'after-user') {
+        const injected = new Error('Injected registration failure');
+        injected.code = 'E2E_REGISTRATION_FAILURE';
+        throw injected;
+      }
+      return { tenant, branch, adminUser };
     });
     
     res.status(201).json({
       message: 'Organization registered successfully',
       tenant: {
         id: tenant.id,
-        name: tenant.name
+        name: tenant.name,
+        businessType: tenant.businessType
       },
       branch: {
         id: branch.id,
-        name: branch.name
+        name: branch.name,
+        businessType: tenant.businessType
       },
       user: {
         id: adminUser.id,
@@ -72,6 +90,9 @@ router.post('/register', async (req, res) => {
       }
     });
   } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'Username already exists. Please choose a different username.' });
+    }
     console.error('Tenant registration error:', error);
     res.status(500).json({ error: 'Failed to register organization' });
   }

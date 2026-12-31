@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { apiRegisterTenant } from '../lib/apiService';
+import type { BusinessType } from '../lib/apiService';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -10,6 +11,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
     organizationName: '',
+    businessType: '',
     adminUsername: '',
     adminEmail: '',
     adminPassword: '',
@@ -19,7 +21,7 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
     setError(null);
@@ -28,6 +30,10 @@ export default function RegisterPage() {
   const validateForm = () => {
     if (!formData.organizationName.trim()) {
       setError('Organization name is required');
+      return false;
+    }
+    if (!formData.businessType) {
+      setError('Select a business type');
       return false;
     }
     if (!formData.adminUsername.trim()) {
@@ -64,6 +70,7 @@ export default function RegisterPage() {
     try {
       await apiRegisterTenant({
         organizationName: formData.organizationName,
+        businessType: formData.businessType as BusinessType,
         adminUsername: formData.adminUsername,
         adminPassword: formData.adminPassword,
         adminEmail: formData.adminEmail || undefined,
@@ -137,6 +144,28 @@ export default function RegisterPage() {
                   disabled={isLoading}
                 />
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="businessType" className="block text-sm font-medium text-gray-700 mb-1">
+                Business type
+              </label>
+              <select
+                id="businessType"
+                name="businessType"
+                value={formData.businessType}
+                onChange={handleChange}
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2"
+                disabled={isLoading}
+                required
+              >
+                <option value="" disabled>Select your business type</option>
+                <option value="textile">Textile and apparel</option>
+                <option value="grocery">Grocery and supermarket</option>
+                <option value="services">Services</option>
+                <option value="general">Other business</option>
+              </select>
+              <p className="mt-1 text-xs text-gray-500">All branches inherit this business type.</p>
             </div>
 
             {/* Admin Username */}

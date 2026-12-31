@@ -86,9 +86,9 @@ export class QueryBuilder {
    */
   where(condition, ...values) {
     if (values.length > 0) {
-      this.values.push(...values);
       const parameterizedCondition = this._convertPlaceholders(condition);
       this.clauses.where.push(`(${parameterizedCondition})`);
+      this.values.push(...values);
     } else {
       this.clauses.where.push(`(${condition})`);
     }
@@ -116,11 +116,11 @@ export class QueryBuilder {
       return this.where(condition, ...values);
     }
     if (values.length > 0) {
-      this.values.push(...values);
       const parameterizedCondition = this._convertPlaceholders(condition);
       // Modify last WHERE to be OR'd
       const lastWhere = this.clauses.where.pop();
       this.clauses.where.push(`${lastWhere} OR (${parameterizedCondition})`);
+      this.values.push(...values);
     } else {
       const lastWhere = this.clauses.where.pop();
       this.clauses.where.push(`${lastWhere} OR (${condition})`);
@@ -146,9 +146,9 @@ export class QueryBuilder {
    */
   having(condition, ...values) {
     if (values.length > 0) {
-      this.values.push(...values);
       const parameterizedCondition = this._convertPlaceholders(condition);
       this.clauses.having.push(parameterizedCondition);
+      this.values.push(...values);
     } else {
       this.clauses.having.push(condition);
     }

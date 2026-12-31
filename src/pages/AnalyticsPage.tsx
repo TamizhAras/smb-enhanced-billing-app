@@ -42,7 +42,8 @@ import {
   apiGetAnalyticsCustomerCount,
   apiGetAnalyticsOverdueRevenue,
   apiGetAnalyticsPendingRevenue,
-  apiGetAnalyticsMonthlyRevenue
+  apiGetAnalyticsMonthlyRevenue,
+  apiGetPosSummary
 } from '../lib/apiService';
 
 
@@ -52,7 +53,7 @@ export const AnalyticsPage: React.FC = () => {
   const { feedback, loadFeedback, getAverageRating } = useFeedbackStore();
   
   // Get branch context for filtering
-  const { selectedBranchId } = useAuthStore();
+  const { selectedBranchId, getTenantId } = useAuthStore();
 
   const [timeRange, setTimeRange] = useState<string>('30');
   const [isLoading, setIsLoading] = useState(true);
@@ -62,6 +63,7 @@ export const AnalyticsPage: React.FC = () => {
   const [apiOverdueRevenue, setApiOverdueRevenue] = useState<number | null>(null);
   const [apiPendingRevenue, setApiPendingRevenue] = useState<number | null>(null);
   const [apiMonthlyRevenue, setApiMonthlyRevenue] = useState<any[]>([]);
+  const [apiPosSummary, setApiPosSummary] = useState<any | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,22 +79,27 @@ export const AnalyticsPage: React.FC = () => {
         ]);
 
         // Try backend analytics API
-        const tenantId = localStorage.getItem('tenantId');
+        const tenantId = getTenantId();
         if (tenantId) {
-          const [revenueData, totalInvoicesData, customerCountData, overdueData, pendingData, monthlyData] = await Promise.all([
+          const branchId = selectedBranchId && selectedBranchId !== 'all' ? selectedBranchId : undefined;
+          const [revenueData, totalInvoicesData, customerCountData, overdueData, pendingData, monthlyData, posSummary] = await Promise.all([
             apiGetAnalyticsRevenueByBranch(tenantId),
             apiGetAnalyticsTotalInvoices(tenantId),
             apiGetAnalyticsCustomerCount(tenantId),
             apiGetAnalyticsOverdueRevenue(tenantId),
             apiGetAnalyticsPendingRevenue(tenantId),
-            apiGetAnalyticsMonthlyRevenue(tenantId)
+            apiGetAnalyticsMonthlyRevenue(tenantId),
+            apiGetPosSummary(tenantId, branchId)
           ]);
-          setApiRevenueByBranch(revenueData);
+          // The shared POS summary is the authoritative branch feed. Keep the
+          // legacy revenue response as a fallback for older deployments.
+          setApiRevenueByBranch(posSummary.branches?.length ? posSummary.branches : revenueData);
           setApiTotalInvoices(totalInvoicesData.totalInvoices || totalInvoicesData.total_invoices || null);
           setApiCustomerCount(customerCountData.customerCount || customerCountData.customer_count || null);
           setApiOverdueRevenue(overdueData.overdueRevenue || overdueData.overdue_revenue || null);
           setApiPendingRevenue(pendingData.pendingRevenue || pendingData.pending_revenue || null);
           setApiMonthlyRevenue(monthlyData);
+          setApiPosSummary(posSummary);
         }
       } catch (err: any) {
         setApiError('Failed to load analytics from backend. Showing local data.');
@@ -101,24 +108,32 @@ export const AnalyticsPage: React.FC = () => {
       }
     };
     loadData();
-  }, [loadInvoices, loadCustomers, loadFeedback, selectedBranchId]);
+  }, [loadInvoices, loadCustomers, loadFeedback, selectedBranchId, getTenantId]);
 
 
   // Calculate analytics (fallback to local if API not available)
 
-  const totalRevenue = apiRevenueByBranch && apiRevenueByBranch.length > 0
+  const totalRevenue = apiPosSummary?.totals
+    ? Number(apiPosSummary.totals.totalRevenue || 0)
+    : apiRevenueByBranch && apiRevenueByBranch.length > 0
     ? apiRevenueByBranch.reduce((sum, b) => sum + (b.totalRevenue || 0), 0)
     : invoices.filter(inv => inv.status === 'paid').reduce((sum, inv) => sum + inv.totalAmount, 0);
 
-  const pendingRevenue = apiPendingRevenue !== null
+  const pendingRevenue = apiPosSummary?.totals
+    ? Number(apiPosSummary.totals.pendingRevenue || 0)
+    : apiPendingRevenue !== null
     ? apiPendingRevenue
     : invoices.filter(inv => inv.status === 'pending').reduce((sum, inv) => sum + inv.totalAmount, 0);
 
-  const overdueRevenue = apiOverdueRevenue !== null
+  const overdueRevenue = apiPosSummary?.totals
+    ? Number(apiPosSummary.totals.overdueRevenue || 0)
+    : apiOverdueRevenue !== null
     ? apiOverdueRevenue
     : invoices.filter(inv => inv.status === 'overdue').reduce((sum, inv) => sum + inv.totalAmount, 0);
 
-  const totalInvoices = apiTotalInvoices !== null
+  const totalInvoices = apiPosSummary?.totals
+    ? Number(apiPosSummary.totals.invoiceCount || 0)
+    : apiTotalInvoices !== null
     ? apiTotalInvoices
     : invoices.length;
 
@@ -126,12 +141,15 @@ export const AnalyticsPage: React.FC = () => {
   const pendingInvoices = invoices.filter(inv => inv.status === 'pending').length;
   const overdueInvoices = invoices.filter(inv => inv.status === 'overdue').length;
 
-  const customerCount = apiCustomerCount !== null
+  const customerCount = apiPosSummary?.totals
+    ? Number(apiPosSummary.totals.customerCount || 0)
+    : apiCustomerCount !== null
     ? apiCustomerCount
     : customers.length;
 
-  const averageInvoiceValue = totalInvoices > 0 ? totalRevenue / paidInvoices : 0;
-  const paymentRate = totalInvoices > 0 ? (paidInvoices / totalInvoices) * 100 : 0;
+  const paidInvoiceCount = apiPosSummary?.totals ? Number(apiPosSummary.totals.invoiceCount || 0) : paidInvoices;
+  const averageInvoiceValue = totalInvoices > 0 ? totalRevenue / totalInvoices : 0;
+  const paymentRate = totalInvoices > 0 ? (paidInvoiceCount / totalInvoices) * 100 : 0;
 
   const topCustomers = getTopCustomers(5);
   const averageFeedbackRating = getAverageRating();
@@ -408,6 +426,46 @@ export const AnalyticsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* POS / inventory reconciliation */}
+      {apiPosSummary?.totals && (
+        <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                POS reconciliation
+              </h2>
+              <p className="text-sm text-gray-500">Cross-checks POS payments, returns, inventory movements, and closed shifts.</p>
+            </div>
+            <span className={`text-sm font-semibold px-3 py-1 rounded-full ${
+              apiPosSummary.totals.reconciliation?.revenueDifference === 0 &&
+              apiPosSummary.totals.reconciliation?.billingDifference === 0 &&
+              apiPosSummary.totals.reconciliation?.stockReviewCount === 0 &&
+              apiPosSummary.totals.reconciliation?.shiftDifferenceCount === 0
+                ? 'text-emerald-700 bg-emerald-50'
+                : 'text-amber-700 bg-amber-50'
+            }`}>
+              {apiPosSummary.totals.reconciliation?.revenueDifference === 0 &&
+              apiPosSummary.totals.reconciliation?.billingDifference === 0 &&
+              apiPosSummary.totals.reconciliation?.stockReviewCount === 0 &&
+              apiPosSummary.totals.reconciliation?.shiftDifferenceCount === 0
+                ? 'Balanced'
+                : 'Review required'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+            <div className="rounded-xl bg-indigo-50 p-3"><p className="text-xs text-indigo-600">POS sales</p><p className="text-lg font-bold text-indigo-900">{apiPosSummary.totals.posSaleCount || 0}</p></div>
+            <div className="rounded-xl bg-blue-50 p-3"><p className="text-xs text-blue-600">POS revenue</p><p className="text-lg font-bold text-blue-900">{formatCurrency(apiPosSummary.totals.posSalesRevenue)}</p></div>
+            <div className="rounded-xl bg-cyan-50 p-3"><p className="text-xs text-cyan-600">Payments</p><p className="text-lg font-bold text-cyan-900">{formatCurrency(apiPosSummary.totals.posPaymentTotal)}</p></div>
+            <div className="rounded-xl bg-rose-50 p-3"><p className="text-xs text-rose-600">Refunds</p><p className="text-lg font-bold text-rose-900">{formatCurrency(apiPosSummary.totals.posRefundTotal)}</p></div>
+            <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-600">Billing variance</p><p className="text-lg font-bold text-emerald-900">{formatCurrency(apiPosSummary.totals.reconciliation?.billingDifference || 0)}</p></div>
+            <div className="rounded-xl bg-violet-50 p-3"><p className="text-xs text-violet-600">Stock movements</p><p className="text-lg font-bold text-violet-900">{apiPosSummary.totals.stockMovementCount || 0}</p></div>
+            <div className="rounded-xl bg-amber-50 p-3"><p className="text-xs text-amber-600">Stock reviews</p><p className="text-lg font-bold text-amber-900">{apiPosSummary.totals.stockReviewCount || 0}</p></div>
+            <div className="rounded-xl bg-orange-50 p-3"><p className="text-xs text-orange-600">Shift differences</p><p className="text-lg font-bold text-orange-900">{apiPosSummary.totals.shiftDifferenceCount || 0}</p></div>
+          </div>
+        </div>
+      )}
 
       {/* Revenue Insights */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

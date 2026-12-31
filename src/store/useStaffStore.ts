@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { databaseService, type Staff } from '../lib/database';
 import { useAuthStore } from './useAuthStore';
-// import { apiGetStaff } from '../lib/apiService'; // For future backend integration
+import { apiCreateWorkspaceStaff, apiDeleteWorkspaceStaff, apiGetWorkspaceStaff, apiUpdateWorkspaceStaff } from '../lib/apiService';
 
 // Helper to get current branch context
 const getBranchContext = () => {
@@ -37,6 +37,12 @@ export const useStaffStore = create<StaffStore>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const { branchId, isAllBranches } = getBranchContext();
+      try {
+        const remote = await apiGetWorkspaceStaff(isAllBranches ? 'all' : branchId);
+        const staff = remote.map((member: any) => ({ ...member, createdAt: new Date(member.createdAt), updatedAt: new Date(member.updatedAt), lastLogin: member.lastLogin ? new Date(member.lastLogin) : undefined }));
+        set({ staff, loading: false });
+        return;
+      } catch { /* offline fallback */ }
       let staff = await databaseService.getDatabase().staff.toArray();
       
       // Filter by branch unless viewing all branches
@@ -60,7 +66,9 @@ export const useStaffStore = create<StaffStore>((set, get) => ({
         branchId: staffData.branchId || branchId,
         tenantId: staffData.tenantId || tenantId,
       };
-      const id = await databaseService.getDatabase().staff.add(staffWithContext);
+      let id: number;
+      try { const remote = await apiCreateWorkspaceStaff(staffWithContext); id = Number(remote.id); }
+      catch { id = await databaseService.getDatabase().staff.add(staffWithContext); }
       const newStaff = { ...staffWithContext, id };
       set((state) => ({ 
         staff: [...state.staff, newStaff], 
@@ -75,7 +83,7 @@ export const useStaffStore = create<StaffStore>((set, get) => ({
   updateStaff: async (id, updates) => {
     set({ loading: true, error: null });
     try {
-      await databaseService.getDatabase().staff.update(id, updates);
+      try { await apiUpdateWorkspaceStaff(id, updates); } catch { await databaseService.getDatabase().staff.update(id, updates); }
       set((state) => ({
         staff: state.staff.map((s) => 
           s.id === id ? { ...s, ...updates } : s
@@ -91,7 +99,7 @@ export const useStaffStore = create<StaffStore>((set, get) => ({
   deleteStaff: async (id) => {
     set({ loading: true, error: null });
     try {
-      await databaseService.getDatabase().staff.delete(id);
+      try { await apiDeleteWorkspaceStaff(id); } catch { await databaseService.getDatabase().staff.delete(id); }
       set((state) => ({
         staff: state.staff.filter((s) => s.id !== id),
         loading: false

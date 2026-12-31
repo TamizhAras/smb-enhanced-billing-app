@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { db } from '../lib/database';
 import { useAuthStore } from './useAuthStore';
-// import { apiGetFeedbacks } from '../lib/apiService'; // For future backend integration
+import { apiCreateWorkspaceFeedback, apiDeleteWorkspaceFeedback, apiGetWorkspaceFeedback, apiUpdateWorkspaceFeedback } from '../lib/apiService';
 import type { Feedback } from '../lib/database';
 
 // Helper to get current branch context
@@ -49,6 +49,12 @@ export const useFeedbackStore = create<FeedbackStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const { branchId, isAllBranches } = getBranchContext();
+      try {
+        const remote = await apiGetWorkspaceFeedback(isAllBranches ? 'all' : branchId);
+        const feedbacks = remote.map((item: any) => ({ ...item, feedbackDate: new Date(item.feedbackDate), createdAt: new Date(item.createdAt), responseDate: item.responseDate ? new Date(item.responseDate) : undefined }));
+        set({ feedback: feedbacks, feedbacks, isLoading: false });
+        return;
+      } catch { /* offline fallback */ }
       let feedbacks = await db.feedbacks.orderBy('feedbackDate').reverse().toArray();
       
       // Filter by branch unless viewing all branches
@@ -83,12 +89,13 @@ export const useFeedbackStore = create<FeedbackStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const { branchId, tenantId } = getBranchContext();
-      await db.feedbacks.add({
+      const payload = {
         ...feedbackData,
         branchId: feedbackData.branchId || branchId,
         tenantId: feedbackData.tenantId || tenantId,
         createdAt: new Date()
-      });
+      };
+      try { await apiCreateWorkspaceFeedback(payload); } catch { await db.feedbacks.add(payload); }
       await get().loadFeedbacks();
     } catch (error) {
       set({ error: 'Failed to add feedback', isLoading: false });
@@ -98,7 +105,7 @@ export const useFeedbackStore = create<FeedbackStore>((set, get) => ({
   updateFeedback: async (id, updates) => {
     set({ isLoading: true, error: null });
     try {
-      await db.feedbacks.update(id, updates);
+      try { await apiUpdateWorkspaceFeedback(id, updates); } catch { await db.feedbacks.update(id, updates); }
       await get().loadFeedbacks();
     } catch (error) {
       set({ error: 'Failed to update feedback', isLoading: false });
@@ -108,7 +115,7 @@ export const useFeedbackStore = create<FeedbackStore>((set, get) => ({
   deleteFeedback: async (id) => {
     set({ isLoading: true, error: null });
     try {
-      await db.feedbacks.delete(id);
+      try { await apiDeleteWorkspaceFeedback(id); } catch { await db.feedbacks.delete(id); }
       await get().loadFeedbacks();
     } catch (error) {
       set({ error: 'Failed to delete feedback', isLoading: false });

@@ -9,7 +9,9 @@ import { getDb } from '../models/db.js';
 class AIInsightsService {
 	constructor() {
 		this.openaiApiKey = process.env.OPENAI_API_KEY;
-		this.openaiModel = process.env.OPENAI_MODEL || 'gpt-4.1-nano';
+		// Keep the default aligned with the current OpenAI model catalog. Deployments
+		// can still pin a different supported model through OPENAI_MODEL.
+		this.openaiModel = process.env.OPENAI_MODEL || 'gpt-6-luna';
 		this.useExternalAI = Boolean(this.openaiApiKey);
 	}
 
@@ -184,8 +186,6 @@ class AIInsightsService {
 			}
 		} catch (error) {
 			console.error('Error analyzing inventory:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -297,8 +297,6 @@ class AIInsightsService {
 			}
 		} catch (error) {
 			console.error('Error analyzing revenue:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -353,7 +351,7 @@ class AIInsightsService {
 				WHERE c.tenant_id = ?
 					${branchId ? 'AND c.branch_id = ?' : ''}
 				GROUP BY c.id
-				HAVING last_order < NOW() - INTERVAL '60 days' OR last_order IS NULL
+				HAVING MAX(i.created_at) < NOW() - INTERVAL '60 days' OR MAX(i.created_at) IS NULL
 			`;
 
 			const inactiveCustomers = await db.all(inactiveQuery, branchId ? [tenantId, branchId] : [tenantId]) || [];
@@ -415,8 +413,6 @@ class AIInsightsService {
 			}
 		} catch (error) {
 			console.error('Error analyzing customers:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -472,16 +468,16 @@ class AIInsightsService {
 			}
 
 			const paymentMethodQuery = `
-				SELECT 
-					payment_method,
+				SELECT
+					COALESCE(p.method, 'cash') as payment_method,
 					COUNT(*) as count,
-					SUM(total_amount) as total
-				FROM invoices
-				WHERE tenant_id = ?
-					${branchId ? 'AND branch_id = ?' : ''}
-					AND status = 'paid'
-					AND created_at >= NOW() - INTERVAL '30 days'
-				GROUP BY payment_method
+					SUM(p.amount) as total
+				FROM payments p
+				WHERE p.tenant_id = ?
+					${branchId ? 'AND p.branch_id = ?' : ''}
+					AND p.amount > 0
+					AND p.payment_date >= NOW() - INTERVAL '30 days'
+				GROUP BY COALESCE(p.method, 'cash')
 				ORDER BY count DESC
 			`;
 
@@ -509,8 +505,6 @@ class AIInsightsService {
 			}
 		} catch (error) {
 			console.error('Error analyzing payments:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -563,8 +557,6 @@ class AIInsightsService {
 			}
 		} catch (error) {
 			console.error('Error analyzing feedback:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -648,8 +640,6 @@ class AIInsightsService {
 			}
 		} catch (error) {
 			console.error('Error identifying opportunities:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -751,8 +741,6 @@ class AIInsightsService {
 
 		} catch (error) {
 			console.error('Error analyzing financial risk:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -892,8 +880,6 @@ class AIInsightsService {
 
 		} catch (error) {
 			console.error('Error analyzing sales intelligence:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -1009,8 +995,6 @@ class AIInsightsService {
 
 		} catch (error) {
 			console.error('Error analyzing customer analytics:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -1134,8 +1118,6 @@ class AIInsightsService {
 
 		} catch (error) {
 			console.error('Error analyzing predictive analytics:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -1255,8 +1237,6 @@ class AIInsightsService {
 
 		} catch (error) {
 			console.error('Error analyzing fraud and anomalies:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -1370,8 +1350,6 @@ class AIInsightsService {
 
 		} catch (error) {
 			console.error('Error analyzing staff and operations:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -1472,8 +1450,6 @@ class AIInsightsService {
 
 		} catch (error) {
 			console.error('Error generating executive intelligence:', error);
-		} finally {
-			await db.close();
 		}
 
 		return insights;
@@ -1498,7 +1474,6 @@ class AIInsightsService {
 
 			const chatPayload = {
 				model: this.openaiModel,
-				temperature: 0.2,
 				messages: [
 					{ role: 'system', content: systemPrompt },
 					{ role: 'user', content: userPrompt }
@@ -1516,7 +1491,6 @@ class AIInsightsService {
 			if (response.status === 404) {
 				const responsesPayload = {
 					model: this.openaiModel,
-					temperature: 0.2,
 					instructions: systemPrompt,
 					input: userPrompt
 				};

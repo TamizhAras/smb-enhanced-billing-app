@@ -6,10 +6,10 @@ export class TenantService {
     this.tenantRepo = new TenantRepository();
   }
 
-  async createTenant(name, email) {
+  async createTenant(name, email, businessType = 'general', db) {
     const id = uuidv4();
-    await this.tenantRepo.createTenant({ id, name, email });
-    return { id, name, email };
+    await this.tenantRepo.createTenant({ id, name, email, businessType }, db);
+    return { id, name, email, businessType };
   }
 
   async getTenantById(id) {

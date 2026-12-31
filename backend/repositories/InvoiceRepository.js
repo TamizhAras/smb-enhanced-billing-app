@@ -84,12 +84,15 @@ export class InvoiceRepository {
       }
 
       if (filters.startDate) {
-        query += ' AND issue_date >= ?';
+        // The WebApp sends calendar dates (YYYY-MM-DD). Compare the date
+        // portion so timezone conversion of timestamp columns cannot exclude
+        // an invoice created on the selected day.
+        query += ' AND DATE(issue_date) >= DATE(?)';
         params.push(filters.startDate);
       }
 
       if (filters.endDate) {
-        query += ' AND issue_date <= ?';
+        query += ' AND DATE(issue_date) <= DATE(?)';
         params.push(filters.endDate);
       }
 
@@ -313,29 +316,35 @@ export class InvoiceRepository {
       return await db.all(query, params);
   }
 
-  async getRecurringInvoices(tenantId) {
+  async getRecurringInvoices(tenantId, branchId = null) {
     const db = await getDb();
-    return await db.all(`
+    let query = `
         SELECT * FROM invoices 
         WHERE tenant_id = ? AND is_recurring = true
         AND (recurring_end_date IS NULL OR recurring_end_date > ?)
-        ORDER BY created_at DESC
-      `, [tenantId, new Date().toISOString()]);
+      `;
+    const params = [tenantId, new Date().toISOString()];
+    if (branchId) {
+      query += ' AND branch_id = ?';
+      params.push(branchId);
+    }
+    query += ' ORDER BY created_at DESC';
+    return await db.all(query, params);
   }
 
   async getInvoiceStats(tenantId, branchId = null, filters = {}) {
     const db = await getDb();
     let query = `
         SELECT 
-          COUNT(*) as totalCount,
-          SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) as paidCount,
-          SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pendingCount,
-          SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END) as overdueCount,
-          SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draftCount,
-          SUM(total_amount) as totalAmount,
-          SUM(paid_amount) as totalPaid,
-          SUM(outstanding_amount) as totalOutstanding,
-          AVG(total_amount) as averageInvoiceAmount
+          COUNT(*) AS "totalCount",
+          SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS "paidCount",
+          SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS "pendingCount",
+          SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END) AS "overdueCount",
+          SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS "draftCount",
+          SUM(total_amount) AS "totalAmount",
+          SUM(paid_amount) AS "totalPaid",
+          SUM(outstanding_amount) AS "totalOutstanding",
+          AVG(total_amount) AS "averageInvoiceAmount"
         FROM invoices
         WHERE tenant_id = ?
       `;
@@ -347,12 +356,12 @@ export class InvoiceRepository {
       }
 
       if (filters.startDate) {
-        query += ' AND issue_date >= ?';
+        query += ' AND DATE(issue_date) >= DATE(?)';
         params.push(filters.startDate);
       }
 
       if (filters.endDate) {
-        query += ' AND issue_date <= ?';
+        query += ' AND DATE(issue_date) <= DATE(?)';
         params.push(filters.endDate);
       }
 
@@ -496,6 +505,8 @@ export class InvoiceRepository {
 
   async updatePayment(id, updates) {
     const db = await getDb();
+    const existing = await this.findPaymentById(id);
+    if (!existing) return;
     const fields = [];
       const values = [];
 
@@ -518,6 +529,21 @@ export class InvoiceRepository {
         `UPDATE payments SET ${fields.join(', ')} WHERE id = ?`,
         values
       );
+
+      await db.run(`
+        UPDATE invoices
+        SET paid_amount = (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE invoice_id = ?),
+            outstanding_amount = total_amount - (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE invoice_id = ?),
+            status = CASE
+              WHEN status = 'canceled' THEN status
+              WHEN (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE invoice_id = ?) >= total_amount THEN 'paid'
+              WHEN (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE invoice_id = ?) > 0 THEN 'partial'
+              ELSE 'pending'
+            END,
+            updated_at = ?
+        WHERE id = ?
+      `, [existing.invoiceId, existing.invoiceId, existing.invoiceId, existing.invoiceId,
+        new Date().toISOString(), existing.invoiceId]);
 
       return await this.findPaymentById(id);
   }
@@ -555,9 +581,9 @@ export class InvoiceRepository {
     const db = await getDb();
     let query = `
         SELECT 
-          id, tenant_id as tenantId, branch_id as branchId, name, rate,
-          description, is_default as isDefault, is_active as isActive,
-          created_at as createdAt
+          id, tenant_id as "tenantId", branch_id as "branchId", name, rate,
+          description, is_default as "isDefault", is_active as "isActive",
+          created_at as "createdAt"
         FROM tax_rates
         WHERE tenant_id = ?
       `;
@@ -603,9 +629,9 @@ export class InvoiceRepository {
     const db = await getDb();
     const rate = await db.get(`
         SELECT 
-          id, tenant_id as tenantId, branch_id as branchId, name, rate,
-          description, is_default as isDefault, is_active as isActive,
-          created_at as createdAt
+          id, tenant_id as "tenantId", branch_id as "branchId", name, rate,
+          description, is_default as "isDefault", is_active as "isActive",
+          created_at as "createdAt"
         FROM tax_rates WHERE id = ?
       `, [id]);
 
@@ -644,6 +670,12 @@ export class InvoiceRepository {
     return await this.findTaxRateById(id);
   }
 
+  async deleteTaxRate(id, tenantId) {
+    const db = await getDb();
+    const result = await db.run('DELETE FROM tax_rates WHERE id = ? AND tenant_id = ?', [id, tenantId]);
+    return (result.changes ?? result.rowCount ?? 0) > 0;
+  }
+
   // ============================================================================
   // INVOICE TEMPLATES OPERATIONS
   // ============================================================================
@@ -652,9 +684,9 @@ export class InvoiceRepository {
     const db = await getDb();
     const templates = await db.all(`
         SELECT 
-          id, tenant_id as tenantId, name, description, layout,
-          color_scheme as colorScheme, is_default as isDefault,
-          custom_fields as customFields, created_at as createdAt
+          id, tenant_id as "tenantId", name, description, layout,
+          color_scheme as "colorScheme", is_default as "isDefault",
+          custom_fields as "customFields", created_at as "createdAt"
         FROM invoice_templates
         WHERE tenant_id = ?
         ORDER BY is_default DESC, name ASC
@@ -687,12 +719,12 @@ export class InvoiceRepository {
 
       await db.run(`
         INSERT INTO invoice_templates (
-          id, tenant_id, name, description, layout, color_scheme,
+          id, tenant_id, name, description, template, layout, color_scheme,
           is_default, custom_fields, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
-        id, tenantId, name, description || null, layout,
-        colorScheme || null, isDefault ? 1 : 0,
+        id, tenantId, name, description || null, layout || 'standard',
+        layout || 'standard', colorScheme || null, isDefault ? 1 : 0,
         customFields ? JSON.stringify(customFields) : null,
         new Date().toISOString()
       ]);
@@ -704,9 +736,9 @@ export class InvoiceRepository {
     const db = await getDb();
     const template = await db.get(`
         SELECT 
-          id, tenant_id as tenantId, name, description, layout,
-          color_scheme as colorScheme, is_default as isDefault,
-          custom_fields as customFields, created_at as createdAt
+          id, tenant_id as "tenantId", name, description, layout,
+          color_scheme as "colorScheme", is_default as "isDefault",
+          custom_fields as "customFields", created_at as "createdAt"
         FROM invoice_templates WHERE id = ?
       `, [id]);
 
@@ -752,5 +784,11 @@ export class InvoiceRepository {
     );
 
     return await this.findTemplateById(id);
+  }
+
+  async deleteTemplate(id, tenantId) {
+    const db = await getDb();
+    const result = await db.run('DELETE FROM invoice_templates WHERE id = ? AND tenant_id = ?', [id, tenantId]);
+    return (result.changes ?? result.rowCount ?? 0) > 0;
   }
 }

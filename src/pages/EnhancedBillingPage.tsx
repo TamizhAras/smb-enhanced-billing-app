@@ -86,6 +86,7 @@ export default function BillingPage() {
     sendInvoiceWhatsAppAuto,
     sendInvoiceSMS,
     processRecurringInvoices,
+    exportInvoices,
     addInvoice,
     deleteInvoice,
     generateInvoiceNumber,
@@ -115,6 +116,7 @@ export default function BillingPage() {
 
   const [selectedTab, setSelectedTab] = useState<'invoices' | 'payments' | 'analytics' | 'settings'>('invoices');
   const [showCreateInvoice, setShowCreateInvoice] = useState(false);
+  const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState<number | null>(null);
   const [showPaymentOptions, setShowPaymentOptions] = useState<number | null>(null);
   const [selectedInvoices, setSelectedInvoices] = useState<number[]>([]);
@@ -578,6 +580,8 @@ _This is an automated message. Reply to speak with our team._`,
       alert('Please fill in all required fields');
       return;
     }
+    if (isCreatingInvoice) return;
+    setIsCreatingInvoice(true);
 
     // If it's a new customer with phone, save them first
     let customerId = selectedCustomerId || 0;
@@ -673,6 +677,8 @@ _This is an automated message. Reply to speak with our team._`,
     } catch (error) {
       console.error('Failed to create invoice:', error);
       alert('Failed to create invoice. Please try again.');
+    } finally {
+      setIsCreatingInvoice(false);
     }
   };
 
@@ -718,7 +724,7 @@ _This is an automated message. Reply to speak with our team._`,
           // Implementation for bulk delete
           break;
         case 'export':
-          // Implementation for bulk export
+          await exportInvoices('csv');
           break;
       }
       setSelectedInvoices([]);
@@ -751,7 +757,7 @@ _This is an automated message. Reply to speak with our team._`,
             <PlusIcon className="h-4 w-4 mr-2" />
             New Invoice
           </Button>
-          <Button variant="outline">
+          <Button variant="outline" onClick={() => exportInvoices('csv')}>
             <ArrowDownTrayIcon className="h-4 w-4 mr-2" />
             Export
           </Button>
@@ -2355,9 +2361,10 @@ _This is an automated message. Reply to speak with our team._`,
               </Button>
               <Button 
                 onClick={handleCreateInvoice}
+                disabled={isCreatingInvoice}
                 className="flex-1 bg-blue-600 hover:bg-blue-700"
               >
-                Create Invoice
+                {isCreatingInvoice ? 'Creating invoice...' : 'Create Invoice'}
               </Button>
             </div>
           </div>

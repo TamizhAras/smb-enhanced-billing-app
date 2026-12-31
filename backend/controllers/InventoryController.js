@@ -2,20 +2,39 @@ import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticateToken } from '../middleware/auth.js';
 import { InventoryRepository } from '../repositories/InventoryRepository.js';
+import { getDb } from '../models/db.js';
 
 const router = express.Router();
 const inventoryRepo = new InventoryRepository();
 
-// Get all inventory items
-router.get('/', authenticateToken, async (req, res) => {
+function enforceInventoryBranchAccess(req, res, item) {
+  const canAccessAllBranches = req.user.role === 'owner' || req.user.role === 'admin';
+  if (!canAccessAllBranches && item.branch_id !== req.user.branchId) {
+    res.status(403).json({ error: 'Inventory item is outside your assigned branch' });
+    return false;
+  }
+  return true;
+}
+
+function inventoryBranchScope(req, res, next) {
+  const { branch } = req.query;
+  const { role, branchId, tenantId } = req.user;
+  if (branch !== undefined && (typeof branch !== 'string' || !branch.trim())) {
+    return res.status(400).json({ error: 'Invalid inventory branch' });
+  }
+  const canViewAllBranches = role === 'owner' || role === 'admin';
+  const selectedBranch = branch || branchId;
+  if (!tenantId || (!canViewAllBranches && (!branchId || selectedBranch !== branchId || selectedBranch === 'all'))) {
+    return res.status(403).json({ error: 'Inventory is only available for your assigned branch' });
+  }
+  req.inventoryBranch = selectedBranch || 'all';
+  next();
+}
+
+// Get inventory items for the requested branch
+router.get('/', authenticateToken, inventoryBranchScope, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
-    const { branch } = req.query; // Optional branch filter for 'all' view
-    
-    const items = await inventoryRepo.findAll(
-      tenantId, 
-      branch || branchId
-    );
+    const items = await inventoryRepo.findAll(req.user.tenantId, req.inventoryBranch);
     
     res.json(items);
   } catch (error) {
@@ -35,6 +54,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
     if (!item) {
       return res.status(404).json({ error: 'Inventory item not found' });
     }
+    if (!enforceInventoryBranchAccess(req, res, item)) return;
     
     res.json(item);
   } catch (error) {
@@ -79,6 +99,8 @@ router.post('/', authenticateToken, async (req, res) => {
     if (branch_id && (role === 'admin' || role === 'owner')) {
       targetBranchId = branch_id;
     }
+    const branch = await getDb().query('SELECT id FROM branches WHERE id = $1 AND tenant_id = $2', [targetBranchId, tenantId]);
+    if (!branch.rowCount) return res.status(400).json({ error: 'Branch is not part of this organization' });
 
     const inventoryData = {
       id: uuidv4(),
@@ -114,6 +136,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     if (!existingItem) {
       return res.status(404).json({ error: 'Inventory item not found' });
     }
+    if (!enforceInventoryBranchAccess(req, res, existingItem)) return;
 
     // If updating SKU, check for duplicates
     if (updates.sku && updates.sku !== existingItem.sku) {
@@ -145,6 +168,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     if (!existingItem) {
       return res.status(404).json({ error: 'Inventory item not found' });
     }
+    if (!enforceInventoryBranchAccess(req, res, existingItem)) return;
 
     await inventoryRepo.delete(id, tenantId);
     
@@ -170,6 +194,7 @@ router.post('/:id/adjust-stock', authenticateToken, async (req, res) => {
     if (!existingItem) {
       return res.status(404).json({ error: 'Inventory item not found' });
     }
+    if (!enforceInventoryBranchAccess(req, res, existingItem)) return;
 
     // Check if adjustment would result in negative stock
     if (existingItem.quantity + quantity_change < 0) {
@@ -197,15 +222,9 @@ router.post('/:id/adjust-stock', authenticateToken, async (req, res) => {
 });
 
 // Get low stock items
-router.get('/alerts/low-stock', authenticateToken, async (req, res) => {
+router.get('/alerts/low-stock', authenticateToken, inventoryBranchScope, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
-    const { branch } = req.query;
-    
-    const items = await inventoryRepo.getLowStockItems(
-      tenantId,
-      branch || branchId
-    );
+    const items = await inventoryRepo.getLowStockItems(req.user.tenantId, req.inventoryBranch);
     
     res.json(items);
   } catch (error) {
@@ -215,15 +234,9 @@ router.get('/alerts/low-stock', authenticateToken, async (req, res) => {
 });
 
 // Get inventory statistics
-router.get('/stats/summary', authenticateToken, async (req, res) => {
+router.get('/stats/summary', authenticateToken, inventoryBranchScope, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
-    const { branch } = req.query;
-    
-    const stats = await inventoryRepo.getInventoryStats(
-      tenantId,
-      branch || branchId
-    );
+    const stats = await inventoryRepo.getInventoryStats(req.user.tenantId, req.inventoryBranch);
     
     res.json(stats);
   } catch (error) {
@@ -233,15 +246,9 @@ router.get('/stats/summary', authenticateToken, async (req, res) => {
 });
 
 // Get categories
-router.get('/meta/categories', authenticateToken, async (req, res) => {
+router.get('/meta/categories', authenticateToken, inventoryBranchScope, async (req, res) => {
   try {
-    const { tenantId, branchId } = req.user;
-    const { branch } = req.query;
-    
-    const categories = await inventoryRepo.getCategories(
-      tenantId,
-      branch || branchId
-    );
+    const categories = await inventoryRepo.getCategories(req.user.tenantId, req.inventoryBranch);
     
     res.json(categories);
   } catch (error) {

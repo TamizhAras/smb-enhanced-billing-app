@@ -11,6 +11,7 @@ export const InventoryPage = () => {
     items,
     categories,
     isLoading,
+    error,
     loadItems,
     loadCategories,
     createItem,
@@ -19,7 +20,6 @@ export const InventoryPage = () => {
     searchItems,
     getLowStockItems,
     getOutOfStockItems,
-    getInventoryStats,
     findSimilarItems
   } = useInventoryStore();
 
@@ -33,7 +33,6 @@ export const InventoryPage = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<InventoryItem | null>(null);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
-  const [stats, setStats] = useState<any>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [similarItems, setSimilarItems] = useState<InventoryItem[]>([]);
   const [showDuplicateWarning, setShowDuplicateWarning] = useState(false);
@@ -82,16 +81,13 @@ export const InventoryPage = () => {
   useEffect(() => {
     loadItems();
     loadCategories();
-    loadStats();
   }, [loadItems, loadCategories, selectedBranchId]); // Reload when branch changes
 
-  const loadStats = async () => {
-    try {
-      const inventoryStats = await getInventoryStats();
-      setStats(inventoryStats);
-    } catch (error) {
-      console.error('Failed to load stats:', error);
-    }
+  const stats = {
+    total_items: items.length,
+    total_value: items.reduce((total, item) => total + item.quantity * (item.cost_price ?? 0), 0),
+    low_stock_count: items.filter(item => item.quantity > 0 && item.quantity <= item.min_stock_level).length,
+    out_of_stock_count: items.filter(item => item.quantity <= 0).length,
   };
 
   const filteredItems = searchQuery
@@ -121,7 +117,6 @@ export const InventoryPage = () => {
       
       setShowCreateForm(false);
       resetNewItem();
-      loadStats();
     } catch (error: any) {
       console.error('Failed to create item:', error);
       setFormError(error?.message || 'Failed to create item. Please try again.');
@@ -167,7 +162,6 @@ export const InventoryPage = () => {
       setShowStockModal(false);
       setSelectedItem(null);
       setStockData({ quantity: '', reason: '', cost: '', reference: '' });
-      loadStats();
     } catch (error) {
       console.error('Failed to update stock:', error);
     }
@@ -179,7 +173,6 @@ export const InventoryPage = () => {
       await deleteItem(itemToDelete.id);
       setShowDeleteConfirm(false);
       setItemToDelete(null);
-      loadStats();
     } catch (error) {
       console.error('Failed to delete item:', error);
     }
@@ -214,7 +207,8 @@ export const InventoryPage = () => {
       </div>
 
       {/* Stats Cards */}
-      {stats && (
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {!error && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card className="p-4">
             <div className="flex items-center justify-between">
