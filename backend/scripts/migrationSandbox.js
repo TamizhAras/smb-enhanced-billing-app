@@ -33,12 +33,12 @@ try {
   // column behind, then apply that same migration successfully.
   const finalMigrationFile = migrationFiles.at(-1);
   const finalMigration = fs.readFileSync(path.join(migrationDirectory, finalMigrationFile), 'utf8');
-  const rollbackMarker = finalMigration.includes('invoices_tenant_branch_number_uq')
+  const rollbackMarker = finalMigrationFile === '027_invoice_uniqueness.sql'
     ? {
       sql: `SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'invoices_tenant_branch_number_uq'`,
       description: 'invoice uniqueness index'
     }
-    : finalMigration.includes('receive_payload')
+    : finalMigrationFile === '026_transfer_receipt_idempotency.sql'
       ? {
         sql: `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'pos_transfers' AND column_name = 'receive_payload'`,
         description: 'transfer receipt payload column'
