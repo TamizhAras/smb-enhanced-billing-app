@@ -90,7 +90,7 @@ export async function authenticateRegister(header) {
 
 export async function getBranchPosData(branchId, tenantId, db = getDb()) {
   const result = await db.query(
-    `SELECT item.id, product.name, product.kind, item.label, item.unit, item.barcode, NULL::text AS category,
+    `SELECT item.id::text AS id, product.name, product.kind, item.label, item.unit, item.barcode, NULL::text AS category,
             COALESCE(price.price_minor, item.default_price_minor) AS "priceMinor",
             COALESCE(stock.quantity, 0)::double precision AS stock
      FROM catalog_items item

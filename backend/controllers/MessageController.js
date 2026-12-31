@@ -6,7 +6,7 @@ const router = express.Router();
 const json = (value) => typeof value === 'object' && value ? value : {};
 
 async function settings(tenantId) {
-  const result = await getDb().query('SELECT communication_settings FROM company_settings WHERE tenant_id=$1 ORDER BY updated_at DESC NULLS LAST LIMIT 1', [tenantId]);
+  const result = await getDb().query('SELECT communication_settings FROM company_settings WHERE tenant_id::text=$1::text ORDER BY updated_at DESC NULLS LAST LIMIT 1', [tenantId]);
   const value = result.rows[0]?.communication_settings;
   if (!value) return {};
   if (typeof value === 'object') return value;

@@ -52,8 +52,8 @@ async function readSettings(tenantId, includeSecrets = true) {
   const result = await db.query(
     `SELECT settings.*, tenant.name AS tenant_name
        FROM company_settings settings
-       LEFT JOIN tenants tenant ON tenant.id = settings.tenant_id
-      WHERE settings.tenant_id = $1
+       LEFT JOIN tenants tenant ON tenant.id::text = settings.tenant_id::text
+      WHERE settings.tenant_id::text = $1::text
       ORDER BY settings.updated_at DESC NULLS LAST
       LIMIT 1`, [tenantId]
   );
@@ -99,13 +99,13 @@ async function saveSettings(req, res, communicationOnly = false) {
       return res.status(400).json({ success: false, error: 'Enter valid tax and invoice numbering settings' });
     }
     const db = getDb();
-    const existing = await db.query('SELECT id FROM company_settings WHERE tenant_id = $1 ORDER BY updated_at DESC NULLS LAST LIMIT 1', [req.user.tenantId]);
+    const existing = await db.query('SELECT id FROM company_settings WHERE tenant_id::text = $1::text ORDER BY updated_at DESC NULLS LAST LIMIT 1', [req.user.tenantId]);
     if (existing.rowCount) {
       await db.query(
         `UPDATE company_settings SET company_name=$1, company_address=$2, company_phone=$3, company_email=$4,
           company_website=$5, tax_id=$6, logo_url=$7, default_currency=$8, default_tax_rate=$9,
           invoice_prefix=$10, invoice_start_number=$11, communication_settings=$12, updated_at=now()
-         WHERE id=$13 AND tenant_id=$14`,
+         WHERE id=$13 AND tenant_id::text=$14::text`,
         [merged.companyName, merged.companyAddress, merged.companyPhone, merged.companyEmail, merged.companyWebsite,
           merged.taxId, merged.logoUrl, merged.defaultCurrency, merged.defaultTaxRate, merged.invoicePrefix,
           merged.invoiceStartNumber, merged.communicationSettings, existing.rows[0].id, req.user.tenantId]
