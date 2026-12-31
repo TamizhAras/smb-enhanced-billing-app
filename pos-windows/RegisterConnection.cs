@@ -287,6 +287,15 @@ namespace SmbPos
 
     internal static class RegisterApi
     {
+        // The POS is compiled against the .NET Framework HTTP stack. Explicitly
+        // select TLS 1.2 so HTTPS connections to Render/Supabase-backed APIs do
+        // not fail with the generic "An error occurred while sending the
+        // request" message on machines with older framework defaults.
+        static RegisterApi()
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        }
+
         private static readonly HttpClient client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
             Timeout = TimeSpan.FromSeconds(8)
