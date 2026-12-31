@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { Card } from '../components/ui/Card';
+import { API_BASE_URL } from '../lib/apiConfig';
 import {
   Building2,
   TrendingUp,
@@ -87,7 +88,7 @@ export const OwnerDashboardPage: React.FC = () => {
 
       const branchQuery = selectedBranchId && selectedBranchId !== 'all' ? `?branchId=${encodeURIComponent(selectedBranchId)}` : '';
       // Use the shared POS-aware feed so dashboard figures reconcile with POS, billing, and stock.
-      const response = await fetch(`/api/analytics/pos-summary/${tenantId}${branchQuery}`, {
+      const response = await fetch(`${API_BASE_URL}/analytics/pos-summary/${tenantId}${branchQuery}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'

@@ -61,7 +61,7 @@ router.post('/send', async (req, res) => {
 
 router.get('/', async (req, res) => {
   const branch = (req.user.role === 'owner' || req.user.role === 'admin') ? (req.query.branchId || null) : req.user.branchId;
-  const result = await getDb().query(`SELECT id,branch_id AS "branchId",channel,recipient,subject,provider,status,provider_message_id AS "providerMessageId",error,created_at AS "createdAt" FROM message_deliveries WHERE tenant_id=$1 AND ($2::text IS NULL OR branch_id=$2) ORDER BY created_at DESC LIMIT 100`, [req.user.tenantId, branch]);
+  const result = await getDb().query(`SELECT id,branch_id AS "branchId",channel,recipient,subject,provider,status,provider_message_id AS "providerMessageId",error,created_at AS "createdAt" FROM message_deliveries WHERE tenant_id=$1 AND ($2::uuid IS NULL OR branch_id=$2::uuid) ORDER BY created_at DESC LIMIT 100`, [req.user.tenantId, branch]);
   res.json(result.rows);
 });
 

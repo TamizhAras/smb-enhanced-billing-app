@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { databaseService } from '../lib/database';
 import { useAuthStore } from './useAuthStore';
 import { apiGetInsights, apiRefreshInsights, apiMarkInsightActioned } from '../lib/apiService';
+import { API_BASE_URL } from '../lib/apiConfig';
 import type { AIInsight } from '../lib/database';
 
 // Helper to get current branch context
@@ -17,7 +18,7 @@ const getBranchContext = () => {
 // Check if backend is available
 const isBackendAvailable = async (): Promise<boolean> => {
   try {
-    const response = await fetch('/api/insights', { 
+    const response = await fetch(`${API_BASE_URL}/insights`, {
       method: 'HEAD',
       headers: { 'Authorization': `Bearer ${useAuthStore.getState().token}` }
     });

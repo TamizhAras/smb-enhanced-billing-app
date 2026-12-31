@@ -27,7 +27,7 @@ async function getPosAwareBranchStats(tenantId, branchId, db) {
               COUNT(*)::int AS invoice_count,
               COUNT(DISTINCT COALESCE(customer_id::text, NULLIF(customer_name, '')))::int AS customer_count
          FROM invoices
-        WHERE tenant_id = $1 AND ($2::text IS NULL OR branch_id = $2)
+        WHERE tenant_id = $1 AND ($2::uuid IS NULL OR branch_id = $2::uuid)
         GROUP BY branch_id
      ), pos_sales AS (
        SELECT register.branch_id,
@@ -40,7 +40,7 @@ async function getPosAwareBranchStats(tenantId, branchId, db) {
          JOIN pos_registers register ON register.id = sale.register_id
          JOIN invoices invoice ON invoice.id = sale.invoice_id
          LEFT JOIN payments payment ON payment.invoice_id = invoice.id
-        WHERE register.tenant_id = $1 AND ($2::text IS NULL OR register.branch_id = $2)
+        WHERE register.tenant_id = $1 AND ($2::uuid IS NULL OR register.branch_id = $2::uuid)
         GROUP BY register.branch_id
      ), pos_returns AS (
        SELECT register.branch_id,
@@ -49,14 +49,14 @@ async function getPosAwareBranchStats(tenantId, branchId, db) {
          FROM pos_returns entry
          JOIN pos_registers register ON register.id = entry.register_id
          LEFT JOIN invoices invoice ON invoice.id = entry.credit_invoice_id
-        WHERE register.tenant_id = $1 AND ($2::text IS NULL OR register.branch_id = $2)
+        WHERE register.tenant_id = $1 AND ($2::uuid IS NULL OR register.branch_id = $2::uuid)
         GROUP BY register.branch_id
      ), movements AS (
        SELECT branch_id,
               COUNT(*)::int AS stock_movement_count,
               COUNT(*) FILTER (WHERE needs_review)::int AS stock_review_count
          FROM pos_stock_movements
-        WHERE tenant_id = $1 AND ($2::text IS NULL OR branch_id = $2)
+        WHERE tenant_id = $1 AND ($2::uuid IS NULL OR branch_id = $2::uuid)
         GROUP BY branch_id
      ), legacy_inventory AS (
        SELECT branch_id,
@@ -65,7 +65,7 @@ async function getPosAwareBranchStats(tenantId, branchId, db) {
               COALESCE(SUM(quantity * selling_price), 0) AS legacy_inventory_value
          FROM inventory
         WHERE tenant_id = $1 AND branch_id IS NOT NULL
-          AND ($2::text IS NULL OR branch_id = $2)
+          AND ($2::uuid IS NULL OR branch_id = $2::uuid)
         GROUP BY branch_id
      ), catalog_stock AS (
        SELECT stock.branch_id,
@@ -79,7 +79,7 @@ async function getPosAwareBranchStats(tenantId, branchId, db) {
            ON price.tenant_id = stock.tenant_id
           AND price.branch_id = stock.branch_id
           AND price.item_id = stock.item_id
-        WHERE stock.tenant_id = $1 AND ($2::text IS NULL OR stock.branch_id = $2)
+        WHERE stock.tenant_id = $1 AND ($2::uuid IS NULL OR stock.branch_id = $2::uuid)
         GROUP BY stock.branch_id
      ), shifts AS (
        SELECT register.branch_id,
@@ -93,7 +93,7 @@ async function getPosAwareBranchStats(tenantId, branchId, db) {
               )::int AS shift_difference_count
          FROM pos_shifts shift
          JOIN pos_registers register ON register.id = shift.register_id
-        WHERE register.tenant_id = $1 AND ($2::text IS NULL OR register.branch_id = $2)
+        WHERE register.tenant_id = $1 AND ($2::uuid IS NULL OR register.branch_id = $2::uuid)
         GROUP BY register.branch_id
      )
      SELECT branch.id AS "branchId", branch.name AS "branchName", branch.type AS "branchType",
@@ -128,7 +128,7 @@ async function getPosAwareBranchStats(tenantId, branchId, db) {
       LEFT JOIN legacy_inventory ON legacy_inventory.branch_id = branch.id
       LEFT JOIN catalog_stock ON catalog_stock.branch_id = branch.id
        LEFT JOIN shifts ON shifts.branch_id = branch.id
-      WHERE branch.tenant_id = $1 AND ($2::text IS NULL OR branch.id = $2)
+      WHERE branch.tenant_id = $1 AND ($2::uuid IS NULL OR branch.id = $2::uuid)
       ORDER BY branch.name`, [tenantId, branchId]
   );
   return result.rows.map((row) => {
