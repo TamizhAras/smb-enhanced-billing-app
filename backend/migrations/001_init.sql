@@ -1,14 +1,14 @@
 -- Tenants (Businesses)
 CREATE TABLE IF NOT EXISTS tenants (
-  id TEXT PRIMARY KEY,
+  id UUID PRIMARY KEY,
   name TEXT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Branches/Outlets/Units
 CREATE TABLE IF NOT EXISTS branches (
-  id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
   name TEXT NOT NULL,
   type TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -17,9 +17,9 @@ CREATE TABLE IF NOT EXISTS branches (
 
 -- Users
 CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
-  branch_id TEXT,
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  branch_id UUID,
   username TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL,
@@ -30,9 +30,9 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- Invoices (example business data)
 CREATE TABLE IF NOT EXISTS invoices (
-  id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
-  branch_id TEXT NOT NULL,
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  branch_id UUID NOT NULL,
   customer_name TEXT,
   amount REAL NOT NULL,
   status TEXT,

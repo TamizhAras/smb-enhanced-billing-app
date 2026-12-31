@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS message_deliveries (
   id BIGSERIAL PRIMARY KEY,
-  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  branch_id TEXT REFERENCES branches(id) ON DELETE SET NULL,
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  branch_id UUID REFERENCES branches(id) ON DELETE SET NULL,
   channel TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'sms')),
   recipient TEXT NOT NULL,
   subject TEXT,

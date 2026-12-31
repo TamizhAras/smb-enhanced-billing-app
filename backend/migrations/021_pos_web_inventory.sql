@@ -1,7 +1,7 @@
 ALTER TABLE pos_stock_movements
   ALTER COLUMN item_id DROP NOT NULL,
   ALTER COLUMN balance DROP NOT NULL,
-  ADD COLUMN IF NOT EXISTS inventory_id TEXT,
+  ADD COLUMN IF NOT EXISTS inventory_id UUID,
   ADD COLUMN IF NOT EXISTS inventory_name TEXT;
 
 DO $$

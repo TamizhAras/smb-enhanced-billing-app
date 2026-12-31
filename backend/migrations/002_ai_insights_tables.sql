@@ -3,9 +3,9 @@
 
 -- Customers table
 CREATE TABLE IF NOT EXISTS customers (
-  id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
-  branch_id TEXT,
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  branch_id UUID,
   name TEXT NOT NULL,
   email TEXT,
   phone TEXT,
@@ -15,9 +15,9 @@ CREATE TABLE IF NOT EXISTS customers (
 
 -- Inventory table
 CREATE TABLE IF NOT EXISTS inventory (
-  id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
-  branch_id TEXT,
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  branch_id UUID,
   name TEXT NOT NULL,
   sku TEXT,
   category TEXT,
@@ -31,9 +31,9 @@ CREATE TABLE IF NOT EXISTS inventory (
 
 -- Invoice items table (for line items in invoices)
 CREATE TABLE IF NOT EXISTS invoice_items (
-  id TEXT PRIMARY KEY,
-  invoice_id TEXT NOT NULL,
-  item_id TEXT,
+  id UUID PRIMARY KEY,
+  invoice_id UUID NOT NULL,
+  item_id UUID,
   item_name TEXT NOT NULL,
   quantity INTEGER DEFAULT 1,
   unit_price REAL NOT NULL,
@@ -43,9 +43,9 @@ CREATE TABLE IF NOT EXISTS invoice_items (
 
 -- Feedback table
 CREATE TABLE IF NOT EXISTS feedback (
-  id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
-  customer_id TEXT,
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  customer_id UUID,
   rating INTEGER CHECK(rating >= 1 AND rating <= 5),
   comment TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
