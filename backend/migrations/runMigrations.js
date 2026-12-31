@@ -38,7 +38,8 @@ export const migrationFiles = [
   '030_workspace_persistence.sql',
   '031_message_deliveries.sql',
   '032_users_username_compatibility.sql',
-  '033_branches_type_compatibility.sql'
+  '033_branches_type_compatibility.sql',
+  '034_inventory_columns_compatibility.sql'
 ];
 
 export async function runMigrations(closeConn = false, { strict = true, files = migrationFiles, db: providedDb = null } = {}) {
